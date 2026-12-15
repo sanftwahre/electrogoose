@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>elgo</title>
+  <defs>
+    <linearGradient id="base" x1=".2" y1="0" x2=".6" y2="1">
+      <stop stop-color="#19407b"/>
+      <stop offset=".48" stop-color="#06142f"/>
+      <stop offset="1" stop-color="#142c50"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#7bbfff"/>
+      <stop offset=".48" stop-color="#276cd4"/>
+      <stop offset="1" stop-color="#0b2c73"/>
+    </linearGradient>
+    <linearGradient id="navy" x1=".5" y1="0" x2=".2" y2="1">
+      <stop stop-color="#071c49"/>
+      <stop offset="1" stop-color="#205bac"/>
+    </linearGradient>
+    <linearGradient id="cobalt" x1="0" y1="0" x2=".9" y2=".7">
+      <stop stop-color="#194689"/>
+      <stop offset=".54" stop-color="#286bcc"/>
+      <stop offset="1" stop-color="#0a275c"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2=".7">
+      <stop stop-color="#f0fbff"/>
+      <stop offset="1" stop-color="#83acd8"/>
+    </linearGradient>
+    <linearGradient id="slate" x1=".1" y1="0" x2=".9" y2=".8">
+      <stop stop-color="#8faed1"/>
+      <stop offset=".48" stop-color="#435978"/>
+      <stop offset="1" stop-color="#122543"/>
+    </linearGradient>
+    <linearGradient id="steel" x1=".3" y1="0" x2=".6" y2="1">
+      <stop stop-color="#344766"/>
+      <stop offset=".53" stop-color="#839fc2"/>
+      <stop offset="1" stop-color="#273853"/>
+    </linearGradient>
+    <linearGradient id="shadow" x1=".6" y1="0" x2=".5" y2="1">
+      <stop stop-color="#091831"/>
+      <stop offset="1" stop-color="#405474"/>
+    </linearGradient>
+    <linearGradient id="breast" x1="0" y1=".3" x2=".83" y2=".55">
+      <stop stop-color="#0b1831"/>
+      <stop offset=".73" stop-color="#394e6c"/>
+      <stop offset="1" stop-color="#102242"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Wider neck, bill and feather gaps for launcher sizes. -->
+  <path fill="url(#base)" d="M1 20 8 21 4 14 8 16 2 6 14 11 18 15 20 20 20 16 17 7 18 4 21 2 24 2 27 5 31 7 31 8 26 8 24 9 25 13 28 20 27 24 24 27 19 30 11 30 6 27Z"/>
+  <path fill="url(#blue)" d="M17 7 18 4 24 2Z"/>
+  <path fill="url(#silver)" d="M18 4 21 2 24 2Z"/>
+  <path fill="url(#silver)" d="M22 5 26 8 21 8Z"/>
+  <path fill="url(#steel)" d="M21 8 26 8 24 9Z"/>
+  <path fill="url(#steel)" d="M27 5 31 7 26 8Z"/>
+  <path fill="#233956" d="M31 7 31 8 26 8Z"/>
+  <path fill="url(#navy)" d="M17 7 21 8 20 16Z"/>
+  <path fill="url(#steel)" d="M21 8 25 13 20 16Z"/>
+  <path fill="url(#steel)" d="M20 16 25 13 28 20Z"/>
+  <path fill="url(#breast)" d="M20 16 28 20 19 30Z"/>
+  <path fill="url(#shadow)" d="M28 20 27 24 19 30Z"/>
+  <path fill="url(#steel)" d="M27 24 24 27 19 30Z"/>
+  <path fill="url(#slate)" d="M1 20 8 21 6 27Z"/>
+  <path fill="url(#steel)" d="M6 27 8 21 11 30Z"/>
+  <path fill="url(#shadow)" d="M8 21 19 30 11 30Z"/>
+  <path fill="url(#blue)" d="M2 6 14 11 16 16Z"/>
+  <path fill="url(#cobalt)" d="M14 11 18 15 16 16Z"/>
+  <path fill="url(#navy)" d="M2 6 16 16 8 16Z"/>
+  <path fill="url(#blue)" d="M4 14 10 17 8 21Z"/>
+  <path fill="url(#blue)" d="M10 17 16 16 18 25Z"/>
+  <path fill="url(#cobalt)" d="M10 17 18 25 8 21Z"/>
+  <path fill="url(#navy)" d="M16 16 20 20 18 25Z"/>
+</svg>

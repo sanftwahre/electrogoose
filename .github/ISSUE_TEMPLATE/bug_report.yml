@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a problem you can reproduce in elgo.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use sample files and remove credentials, usernames, hostnames and private paths from logs and screenshots.
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and elgo version
+      description: Include the OS version and app version or Git commit if known.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the starting folder layout, local or SFTP connection, and any shortcuts you used.
+      placeholder: |
+        1. Open two local folders in split panes.
+        2. Select a sample file in the left pane.
+        3. Press Shift+F8.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: For file operations, include what remained in the source and destination. Add any relevant error message.
+    validations:
+      required: true

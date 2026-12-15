@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      # Fetch the live tag and main history independently of the event SHA.
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check version tag and main ancestry
+        id: tag
+        run: |
+          version=$(bash .github/scripts/release-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.version != ''
+    uses: ./.github/workflows/macos.yml
+    with:
+      release_version: ${{ needs.check.outputs.version }}
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: elgo-macos
+          path: dist
+
+      - name: Verify installer checksum
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
+
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+          path: source
+
+      - name: Recheck tag and main after the build
+        working-directory: source
+        env:
+          RELEASE_VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          version=$(bash .github/scripts/release-version.sh)
+          if [[ -z "$version" || "$version" != "$RELEASE_VERSION" ]]; then
+            echo "::error::The tag no longer qualifies for release."
+            exit 1
+          fi
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

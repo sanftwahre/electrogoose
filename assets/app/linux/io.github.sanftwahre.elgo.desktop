@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=elgo
+Comment=Browse files and preview media
+Exec=elgo
+Icon=io.github.sanftwahre.elgo
+StartupWMClass=io.github.sanftwahre.elgo
+Terminal=false
+Categories=System;FileManager;

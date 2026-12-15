@@ -1,0 +1,51 @@
+[package]
+name = "elgo"
+version = "0.5.2"
+authors = ["Aldi Alimuçaj"]
+license = "MIT"
+edition = "2024"
+
+[lib]
+name = "electro_goose"
+
+[dependencies]
+async-channel = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+config = { version = "0.15", default-features = false, features = ["yaml"] }
+flate2 = "1"
+gpui = "=0.2.2"
+image = { version = "0.25", default-features = false }
+portable-pty = "0.9"
+regex = "1"
+russh = "0.65.1"
+russh-sftp = { version = "4.0.0", features = ["raw-string"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "time"] }
+unicode-segmentation = "1"
+vt100 = "0.16"
+zeroize = "1.9.2"
+zip = { version = "8.6", default-features = false, features = ["deflate-flate2", "aes-crypto"] }
+
+[dev-dependencies]
+gpui = { version = "=0.2.2", features = ["test-support"] }
+testcontainers = "0.28"
+tokio = { version = "1", features = ["test-util", "io-util", "macros"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+core-foundation = "0.10"
+core-graphics = "0.25"
+core-video = "=0.4.3"
+objc = "0.2.7"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+
+[build-dependencies]
+embed-resource = "3"
