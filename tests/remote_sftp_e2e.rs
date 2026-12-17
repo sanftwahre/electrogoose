@@ -506,6 +506,7 @@ fn ssh_server_browse_and_file_transfer() {
                 .iter()
                 .any(|entry| entry.filename.as_bytes() == file.name)
         );
+        check_remote_edit(session.clone(), file.clone(), &recovery).await;
         session.delete_entry(&parent, &file).await.unwrap();
         let entries = session
             .list_directory(parent.as_bytes().to_vec(), 100)
@@ -580,4 +581,71 @@ fn ssh_server_browse_and_file_transfer() {
                 .is_err()
         );
     });
+}
+
+async fn check_remote_edit(
+    session: Arc<electro_goose::remote::transport::RemoteSession>,
+    mut file: RemoteEntry,
+    recovery: &std::path::Path,
+) {
+    use electro_goose::remote::sftp_transfer::edit::RemoteEdit;
+    use std::os::unix::fs::PermissionsExt;
+    let path = file.path.as_bytes().to_vec();
+    let sftp = session.sftp();
+    let attrs = sftp.symlink_metadata(path.clone()).await.unwrap();
+    file.access.mode = attrs.permissions;
+    file.access.uid = attrs.uid;
+    file.access.gid = attrs.gid;
+    let mut edit = RemoteEdit::download(
+        session.clone(),
+        file,
+        "fixture".into(),
+        "key".into(),
+        TransferControl::default(),
+    )
+    .await
+    .unwrap();
+    let local = edit.path().to_owned();
+    let dir = local.parent().unwrap();
+    assert_eq!(
+        fs::metadata(dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    assert_eq!(fs::read(&local).unwrap(), b"SFTP fixture content\n");
+    assert!(!edit.sync(recovery).await.unwrap());
+    fs::write(&local, b"").unwrap();
+    assert!(edit.sync(recovery).await.unwrap());
+    assert!(sftp.read(path.clone()).await.unwrap().is_empty());
+    let replacement = dir.join("replacement");
+    fs::write(&replacement, b"replacement").unwrap();
+    fs::rename(&replacement, &local).unwrap();
+    assert!(edit.sync(recovery).await.unwrap());
+    assert_eq!(sftp.read(path.clone()).await.unwrap(), b"replacement");
+    let updated = sftp.symlink_metadata(path.clone()).await.unwrap();
+    assert_eq!(attrs.permissions, updated.permissions);
+    // A different writer can preserve both the size and the SFTP timestamp.
+    sftp.write(path.clone(), b"conflicting").await.unwrap();
+    sftp.set_metadata(
+        path.clone(),
+        russh_sftp::protocol::FileAttributes {
+            atime: updated.atime,
+            mtime: updated.mtime,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    fs::write(&local, b"unsynced").unwrap();
+    edit.retain_on_drop();
+    assert!(
+        edit.sync(recovery)
+            .await
+            .unwrap_err()
+            .contains("remote file changed")
+    );
+    assert_eq!(sftp.read(path).await.unwrap(), b"conflicting");
+    drop(edit);
+    assert_eq!(fs::read(&local).unwrap(), b"unsynced");
+    fs::remove_file(&local).unwrap();
+    fs::remove_dir(dir).unwrap();
 }

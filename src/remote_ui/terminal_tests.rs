@@ -376,3 +376,115 @@ fn folder_sizes_over_sftp_preserve_non_utf8_paths(cx: &mut TestAppContext) {
             .read(|cx| view.read(cx).ux.folder_size(id, 1).is_none())
     );
 }
+
+#[gpui::test]
+#[ignore = "requires a local Docker engine"]
+fn remote_edit_activation_and_final_save(cx: &mut TestAppContext) {
+    use crate::file_interaction_tests::double_click;
+    let runtime = crate::build_runtime().unwrap();
+    let _entered = runtime.enter();
+    let (_container, port, session) = runtime.block_on(ssh_server());
+    let root = "/home/fixture/edit";
+    let path = format!("{root}/sample.txt");
+    runtime.block_on(async {
+        session.sftp().create_dir(root).await.unwrap();
+        session
+            .sftp()
+            .write(path.clone(), b"original")
+            .await
+            .unwrap();
+    });
+    let session = Arc::new(session);
+    let temp = tempfile::tempdir().unwrap();
+    let (view, cx, id, _) = open_workspaces(cx, &runtime, temp.path(), temp.path(), false);
+    cx.update(|_, cx| {
+        view.update(cx, |shell, cx| {
+            remote_tab(shell, id, root.as_bytes().to_vec(), port);
+            let tab = shell.remote.workspaces.get_mut(&id).unwrap();
+            tab.session = Some(session.clone());
+            tab.state.reconnect(id.value());
+            shell.load_remote(id, None, cx);
+        })
+    });
+    wait_for(cx, &view, |shell| {
+        shell.remote.state(id).unwrap().loaded_count() == 1
+    });
+    double_click(cx, "entry-1-0", Modifiers::none());
+    assert!(cx.cx.pending_prompt().unwrap().1.contains(&path));
+    cx.cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(cx.cx.read(|cx| view.read(cx).remote.edits.is_empty()));
+    cx.simulate_keystrokes("enter");
+    cx.cx.simulate_prompt_answer("Open and Sync");
+    let key = (id, RemotePath::new(path.as_bytes().to_vec()).unwrap());
+    wait_for(cx, &view, |shell| {
+        shell
+            .remote
+            .edits
+            .get(&key)
+            .is_some_and(|w| w.local.is_some())
+    });
+    let local = cx
+        .cx
+        .read(|cx| view.read(cx).remote.edits[&key].local.clone().unwrap());
+    assert_eq!(std::fs::read(&local).unwrap(), b"original");
+    cx.simulate_keystrokes("enter");
+    cx.cx.simulate_prompt_answer("Reopen");
+    cx.run_until_parked();
+    assert_eq!(cx.cx.read(|cx| view.read(cx).remote.edits.len()), 1);
+    std::fs::write(&local, b"first save").unwrap();
+    wait_for(cx, &view, |shell| {
+        shell
+            .remote
+            .state(id)
+            .unwrap()
+            .visible_entry(0)
+            .is_some_and(|e| e.size == Some(10))
+    });
+    assert_eq!(
+        runtime.block_on(session.sftp().read(path.clone())).unwrap(),
+        b"first save"
+    );
+    std::fs::write(&local, b"final save").unwrap();
+    double_click(cx, "entry-1-0", Modifiers::none());
+    cx.cx.simulate_prompt_answer("Finish Editing");
+    wait_for(cx, &view, |shell| shell.remote.edits.is_empty());
+    assert!(!local.exists());
+    assert_eq!(
+        runtime.block_on(session.sftp().read(path)).unwrap(),
+        b"final save"
+    );
+
+    wait_for(cx, &view, |shell| {
+        shell.remote.state(id).unwrap().loaded_count() == 1
+    });
+    double_click(cx, "entry-1-0", Modifiers::none());
+    cx.cx.simulate_prompt_answer("Open and Sync");
+    wait_for(cx, &view, |shell| {
+        shell
+            .remote
+            .edits
+            .get(&key)
+            .is_some_and(|w| w.local.is_some())
+    });
+    let local = cx
+        .cx
+        .read(|cx| view.read(cx).remote.edits[&key].local.clone().unwrap());
+    std::fs::write(&local, b"pending").unwrap();
+    cx.update(|_, cx| {
+        view.update(cx, |shell, cx| {
+            shell.disconnect_remote(id, cx);
+            assert!(shell.remote.edits.is_empty());
+            assert!(
+                shell
+                    .files
+                    .status(id)
+                    .unwrap()
+                    .contains(local.to_str().unwrap())
+            );
+        })
+    });
+    assert_eq!(std::fs::read(&local).unwrap(), b"pending");
+    std::fs::remove_file(&local).unwrap();
+    std::fs::remove_dir(local.parent().unwrap()).unwrap();
+}

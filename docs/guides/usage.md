@@ -17,6 +17,7 @@ guide](../features/shortcuts/README.md) for tab navigation, focus and resizing.
 
 Double-click an item or select it and press **Enter**. Folders open in the
 current tab. Regular local files open in your system's default application.
+For an SFTP file, confirm [Open and Sync](#edit-a-remote-file) first.
 Click a breadcrumb to return to an ancestor.
 The mouse Back and Forward buttons follow the active tab's history.
 Click an item to select it. Command-click toggles individual items, Shift-click
@@ -313,6 +314,36 @@ Dock a local and remote workspace to copy files or folders between them with
 Copy and Paste or drag and drop. Cross-workspace transfers copy the source.
 Existing destination names are left intact. The status area reports progress
 and results, and Escape requests cancellation.
+
+### Edit a remote file
+
+Double-click a regular file or select it and press **Enter**. Check the
+host and path, then choose **Open and Sync** for a file you trust. Elgo
+downloads a private copy to your temporary folder and opens it in the
+default application. Keep the SFTP workspace connected while editing.
+
+Save to the original temporary filename. Elgo uploads each change after a
+short pause, including a save made when closing the document. **Save As**
+to another path leaves that file local. Watch for **Saved** in the workspace
+status or check the workspace log for the full path and any errors.
+
+Open the same item again in that workspace to **Reopen** the working copy.
+After closing the document, choose **Finish Editing** there to check for a
+last save, remove the synced copy and stop watching. The default application
+may stay running after a document closes, so Elgo needs this explicit step
+for cleanup.
+
+If the remote file changes, an upload fails or you disconnect, syncing
+stops. The log gives the path of the temporary copy. Save it somewhere
+permanent and compare both versions before replacing either one. Closing the
+workspace or quitting Elgo also stops monitoring. Temporary copies can be
+cleared by the operating system.
+
+Editing requires the server's `posix-rename@openssh.com` extension and
+permission to create and replace files in the parent folder. Replacement
+creates a new file with matching owner, group and mode. Avoid editing files
+that depend on hard links, ACLs or extended attributes, or files another
+writer may change at the same time.
 
 ### Manage transfers
 

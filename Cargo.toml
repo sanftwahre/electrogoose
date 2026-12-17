@@ -24,7 +24,7 @@ serde_json = "1"
 sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
 tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "time", "process"] }
 unicode-segmentation = "1"
 vt100 = "0.16"
 zeroize = "1.9.2"

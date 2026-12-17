@@ -113,7 +113,11 @@ fn click(cx: &mut VisualTestContext, selector: &'static str, modifiers: Modifier
     cx.simulate_click(position, modifiers);
 }
 
-fn double_click(cx: &mut VisualTestContext, selector: &'static str, modifiers: Modifiers) {
+pub(super) fn double_click(
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+    modifiers: Modifiers,
+) {
     let position = center(cx, selector);
     cx.simulate_event(MouseDownEvent {
         position,

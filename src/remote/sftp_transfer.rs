@@ -3,6 +3,8 @@
 //! The caller must use a trusted remote destination directory. SFTP v3 cannot
 //! pin its ancestors against replacement by other remote processes.
 
+pub mod edit;
+
 use super::transport::RemoteSession;
 use crate::media::FileIdentity;
 use russh_sftp::{
@@ -266,7 +268,7 @@ pub async fn upload_file(
             "invalid remote destination",
         ));
     }
-    let channel = upload_channel(session).await?;
+    let channel = upload_channel(session, "hardlink@openssh.com").await?;
     upload_file_on(
         &channel,
         request,
@@ -274,7 +276,7 @@ pub async fn upload_file(
         recovery_directory,
         control,
         &progress,
-        0,
+        Publication::New { base: 0 },
     )
     .await
 }
@@ -328,20 +330,15 @@ async fn wait_for_cancel(control: &TransferControl) {
     }
 }
 
-async fn upload_channel(session: &RemoteSession) -> io::Result<UploadChannel> {
+async fn upload_channel(session: &RemoteSession, extension: &str) -> io::Result<UploadChannel> {
     let (sftp, version) = session
         .raw_sftp()
         .await
         .map_err(|e| io::Error::other(format!("open SFTP upload channel: {e}")))?;
-    if version
-        .extensions
-        .get("hardlink@openssh.com")
-        .map(String::as_str)
-        != Some("1")
-    {
+    if version.extensions.get(extension).map(String::as_str) != Some("1") {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "server does not support exclusive hard-link publication",
+            format!("server does not support {extension}"),
         ));
     }
     let fsync = version
@@ -351,6 +348,16 @@ async fn upload_channel(session: &RemoteSession) -> io::Result<UploadChannel> {
     Ok(UploadChannel::new(sftp, fsync))
 }
 
+enum Publication<'a> {
+    New {
+        base: u64,
+    },
+    Edit {
+        original: &'a edit::Baseline,
+        snapshot: &'a Path,
+    },
+}
+
 async fn upload_file_on(
     channel: &UploadChannel,
     request: UploadRequest,
@@ -358,8 +365,14 @@ async fn upload_file_on(
     recovery_directory: &Path,
     control: TransferControl,
     progress: &impl UploadProgress,
-    base: u64,
+    publication: Publication<'_>,
 ) -> io::Result<UploadStatus> {
+    // The recovery record points to the working copy even when the upload
+    // reads a short-lived snapshot of a particular save.
+    let (base, source_path) = match publication {
+        Publication::New { base } => (base, request.source.clone()),
+        Publication::Edit { snapshot, .. } => (0, snapshot.to_owned()),
+    };
     let sftp = &channel.sftp;
     let canonical_directory = rpc(sftp.realpath(request.remote_directory.clone()))
         .await
@@ -371,7 +384,12 @@ async fn upload_file_on(
         .filename
         .as_bytes()
         .to_vec();
-    let source_path = request.source.clone();
+    if matches!(publication, Publication::Edit { .. })
+        && canonical_directory != request.remote_directory
+    {
+        return Err(io::Error::other("Remote parent directory changed"));
+    }
+    let recheck_path = source_path.clone();
     let (mut source, initial) = tokio::task::spawn_blocking(move || {
         let file = fs::OpenOptions::new()
             .read(true)
@@ -519,7 +537,6 @@ async fn upload_file_on(
         (Ok(atime), Ok(mtime)) => Some((atime, mtime)),
         _ => None,
     };
-    let recheck_path = state.request.source.clone();
     let source_check = tokio::task::spawn_blocking(move || {
         let current = source.metadata()?;
         let at_path = fs::symlink_metadata(recheck_path)?;
@@ -578,6 +595,11 @@ async fn upload_file_on(
             );
         }
     }
+    if let Publication::Edit { original, .. } = publication
+        && let Err(error) = original.prepare(sftp, &handle).await
+    {
+        abort_upload!(error, false, Some(handle.clone()));
+    }
     if channel.fsync {
         progress.syncing(true);
         let result = channel.sync_file(&handle, &control).await;
@@ -623,7 +645,25 @@ async fn upload_file_on(
     if control.checkpoint().await {
         abort_upload!("upload cancelled".to_owned(), true, None);
     }
-    match tokio::time::timeout(TIMEOUT, sftp.hardlink(staged_file.clone(), target.clone()))
+    if let Publication::Edit { original, .. } = publication {
+        if let Err(error) = original.check(sftp, &control).await {
+            abort_upload!(error, false, None);
+        }
+        if control.is_cancelled() {
+            abort_upload!("upload cancelled".to_owned(), true, None);
+        }
+        // SFTP has no conditional rename. Keep the gap after the final check
+        // to one request and never retry a rename with an unknown outcome.
+    }
+    let publish = async {
+        match publication {
+            Publication::New { .. } => sftp.hardlink(staged_file.clone(), target.clone()).await,
+            Publication::Edit { .. } => {
+                sftp.posix_rename(staged_file.clone(), target.clone()).await
+            }
+        }
+    };
+    match tokio::time::timeout(TIMEOUT, publish)
         .await
         .unwrap_or(Err(russh_sftp::client::error::Error::Timeout))
     {
@@ -635,7 +675,8 @@ async fn upload_file_on(
                     | russh_sftp::protocol::StatusCode::ConnectionLost
             ) =>
         {
-            if status.status_code == russh_sftp::protocol::StatusCode::Failure
+            if matches!(publication, Publication::New { .. })
+                && status.status_code == russh_sftp::protocol::StatusCode::Failure
                 && rpc(sftp.lstat(target)).await.is_ok()
             {
                 if let Err(error) =
@@ -664,10 +705,12 @@ async fn upload_file_on(
         }
     }
     let cleanup = async {
-        record(&journal, &state, "removing_stage_file")
-            .await
-            .map_err(|e| e.to_string())?;
-        rpc(sftp.remove(staged_file)).await?;
+        if matches!(publication, Publication::New { .. }) {
+            record(&journal, &state, "removing_stage_file")
+                .await
+                .map_err(|e| e.to_string())?;
+            rpc(sftp.remove(staged_file)).await?;
+        }
         record(&journal, &state, "removing_stage_directory")
             .await
             .map_err(|e| e.to_string())?;
@@ -1413,7 +1456,7 @@ pub async fn upload_directory(
             warnings: Vec::new(),
         });
     }
-    let channel = upload_channel(session).await?;
+    let channel = upload_channel(session, "hardlink@openssh.com").await?;
     let path = request.source.clone();
     let root = tokio::task::spawn_blocking(move || {
         let directory = unix::open(
@@ -1526,7 +1569,7 @@ pub async fn upload_directory(
                         recovery_directory,
                         control.clone(),
                         &progress,
-                        transferred,
+                        Publication::New { base: transferred },
                     )
                     .await
                     {
@@ -1840,9 +1883,17 @@ pub async fn comparison_digest(
     session: &RemoteSession,
     entry: &crate::remote_workspace::RemoteEntry,
 ) -> Result<[u8; 32], String> {
+    let (sftp, _channel) = session.raw_sftp().await.map_err(|e| e.to_string())?;
+    remote_digest(&sftp, entry, &TransferControl::default()).await
+}
+
+async fn remote_digest(
+    sftp: &RawSftpSession,
+    entry: &crate::remote_workspace::RemoteEntry,
+    control: &TransferControl,
+) -> Result<[u8; 32], String> {
     use sha2::{Digest, Sha256};
     let path = entry.path.as_bytes().to_vec();
-    let (sftp, _channel) = session.raw_sftp().await.map_err(|e| e.to_string())?;
     let before = rpc(sftp.lstat(path.clone())).await?.attrs;
     if !before.is_regular() || before.size != entry.size || before.mtime != entry.modified {
         return Err("File changed since listing".into());
@@ -1858,6 +1909,9 @@ pub async fn comparison_digest(
             return Err("File changed before reading".into());
         }
         while offset < size {
+            if control.is_cancelled() {
+                return Err("Cancelled".into());
+            }
             let data = rpc(sftp.read(
                 handle.clone(),
                 offset,

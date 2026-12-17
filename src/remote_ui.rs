@@ -1,5 +1,6 @@
 //! Connection prompts and remote workspace presentation.
 
+mod edit;
 mod folder;
 mod saved;
 #[cfg(all(test, target_os = "macos"))]
@@ -239,6 +240,7 @@ pub(super) struct RemoteUi {
     selected_profile: Option<ConnectionProfile>,
     workspaces: HashMap<TabId, Workspace>,
     transfers: HashMap<TabId, Arc<AtomicBool>>,
+    edits: HashMap<(TabId, RemotePath), edit::Watch>,
     new_workspace_group: Option<GroupId>,
     reconnect: Option<TabId>,
 }
@@ -282,6 +284,7 @@ impl RemoteUi {
             || self.folder_dialog.is_some()
     }
     pub fn close(&mut self, id: TabId) {
+        self.edits.retain(|(tab, _), _| *tab != id);
         self.workspaces.remove(&id);
     }
     pub fn destination(&self, id: TabId) -> Option<(Arc<RemoteSession>, Vec<u8>, String, String)> {
@@ -1182,6 +1185,15 @@ impl ExplorerShell {
         workspace.browse = None;
         workspace.drag = None;
         workspace.state.disconnect();
+        let mut message = String::from("Disconnected");
+        self.remote.edits.retain(|(tab, _), watch| {
+            if *tab == id
+                && let Some(path) = &watch.local
+            {
+                message.push_str(&format!(" · Sync stopped. Local copy {}", path.display()));
+            }
+            *tab != id
+        });
         self.ux.available.remove(&id);
         self.terminals.remove(&id);
         self.files.close_info(id);
@@ -1193,7 +1205,7 @@ impl ExplorerShell {
         self.runtime.spawn(async move {
             let _ = session.disconnect().await;
         });
-        self.file_message(id, "Disconnected".into(), cx);
+        self.file_message(id, message, cx);
     }
 
     pub(super) fn reconnect_remote(
@@ -2551,9 +2563,7 @@ fn render_remote_entry(
         cx.stop_propagation();
         this.focus_workspace(id, window, cx);
         let modifiers = event.modifiers();
-        if is_dir && event.click_count() >= 2 && !modifiers.modified() {
-            this.load_remote(id, Some(path.clone()), cx);
-        } else if let Some(workspace) = this.remote.workspaces.get_mut(&id) {
+        if let Some(workspace) = this.remote.workspaces.get_mut(&id) {
             let mode = if modifiers.shift {
                 SelectionMode::Range
             } else if modifiers.secondary() {
@@ -2562,6 +2572,12 @@ fn render_remote_entry(
                 SelectionMode::Replace
             };
             workspace.state.select_mode(&path, mode);
+            if event.click_count() == 2
+                && !modifiers.modified()
+                && workspace.state.is_selected(&path)
+            {
+                this.open_selected_item(id, window, cx);
+            }
             cx.notify();
         }
     }))

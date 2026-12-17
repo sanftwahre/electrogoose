@@ -11,7 +11,7 @@ and a nonadjacent selection example.
 | Go back / forward | ⌘[ / ⌘] | Alt+← / Alt+→ |
 | Parent folder | ⌘↑ | Alt+↑ |
 | Open one selected folder | Enter or ⌘↓ | Enter or Alt+↓ |
-| Open one selected local file in its default application | Enter | Enter |
+| Open one selected local or [SFTP file](../../guides/usage.md#edit-a-remote-file) in its default application | Enter | Enter |
 | Refresh folder | ⌘R | F5 |
 | Select preceding / following item | ↑ / ↓ | ↑ / ↓ |
 | Move the cursor without changing selection | ⇧⌘↑ / ⇧⌘↓ | Ctrl+↑ / Ctrl+↓ |

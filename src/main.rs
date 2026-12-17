@@ -734,12 +734,12 @@ impl ExplorerShell {
         } else if self.ux.look.is_none() && self.browse_ready(window, cx) {
             if self.media.active() {
                 if let Some(id) = self.focused_media_list(window) {
-                    self.open_selected_item(id, cx);
+                    self.open_selected_item(id, window, cx);
                 }
             } else if let Some(id) = self.tabs.active_id()
                 && !self.reveal_nested_match(id, window, cx)
             {
-                self.open_selected_item(id, cx);
+                self.open_selected_item(id, window, cx);
             }
         }
     }
@@ -1724,7 +1724,7 @@ fn render_file_entry(
                     && !modifiers.modified()
                     && tab.explorer.is_selected(&path)
                 {
-                    this.open_selected_item(id, cx);
+                    this.open_selected_item(id, window, cx);
                 }
                 this.sync_media_preview(cx);
                 cx.notify();

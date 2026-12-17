@@ -1,7 +1,7 @@
 //! File-list activation and the system default application.
 use crate::{ExplorerShell, MediaRole, TabId};
 use electro_goose::media::FileIdentity;
-use gpui::{AppContext, Context};
+use gpui::{AppContext, Context, Window};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -9,9 +9,14 @@ use std::{
 };
 
 impl ExplorerShell {
-    pub(super) fn open_selected_item(&mut self, id: TabId, cx: &mut Context<Self>) {
+    pub(super) fn open_selected_item(
+        &mut self,
+        id: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.remote.contains(id) {
-            self.open_selected_folder(id, cx);
+            self.open_remote_item(id, window, cx);
             return;
         }
         let Some(tab) = self.tabs.get(id) else {
@@ -80,7 +85,7 @@ fn open_default(path: &Path, identity: Option<&FileIdentity>) -> io::Result<()> 
     }
 }
 
-fn default_command(path: &Path, identity: Option<&FileIdentity>) -> io::Result<Command> {
+pub(super) fn default_command(path: &Path, identity: Option<&FileIdentity>) -> io::Result<Command> {
     let Some(identity) = identity else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,

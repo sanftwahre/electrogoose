@@ -284,18 +284,7 @@ pub(super) async fn upload(
     progress: Progress,
 ) -> Report {
     let mut report = Report::new(sources.len());
-    let recovery = tokio::task::spawn_blocking(|| {
-        use std::os::unix::fs::DirBuilderExt;
-        let directory = electro_goose::settings::user_data_directory()?.join("transfer-recovery");
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .recursive(true)
-            .create(&directory)?;
-        Ok::<_, io::Error>(directory)
-    })
-    .await
-    .map_err(io::Error::other)
-    .and_then(|r| r);
+    let recovery = recovery_directory().await;
     let recovery = match recovery {
         Ok(directory) => directory,
         Err(error) => {
@@ -413,6 +402,21 @@ pub(super) async fn download(
         progress.send_modify(|state| state.finish_item(outcome));
     }
     report
+}
+
+pub(super) async fn recovery_directory() -> io::Result<PathBuf> {
+    tokio::task::spawn_blocking(|| {
+        use std::os::unix::fs::DirBuilderExt;
+        let directory = electro_goose::settings::user_data_directory()?.join("transfer-recovery");
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(&directory)?;
+        Ok::<_, io::Error>(directory)
+    })
+    .await
+    .map_err(io::Error::other)
+    .and_then(|r| r)
 }
 
 #[cfg(test)]

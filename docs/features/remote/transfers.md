@@ -34,6 +34,24 @@ operation. A concurrent ancestor swap can redirect a later read or write.
 Revalidate paths and attributes and stop on observed changes. Exclusive
 publication protects the final name only in the resolved directory.
 
+## Save an explicitly opened remote file
+
+[Open and Sync](../../guides/usage.md#edit-a-remote-file) authorizes replacement
+only for the selected regular file on the captured session. The
+[edit worker](../../../src/remote/sftp_transfer/edit.rs) downloads the original
+to an owner-only directory and hashes it. It snapshots stable local saves,
+skips identical contents and serializes uploads. A save during an upload is
+picked up on the next pass. Default launchers do not reliably report document
+closure. Finish Editing runs a final check before removing the working copy.
+
+Edit uploads use the same staging, recovery record and optional server sync
+as ordinary uploads. Before publication, check the original type, ownership,
+mode, size, timestamp and SHA-256 digest. Use `posix-rename@openssh.com` for
+atomic replacement. SFTP cannot condition the rename on a digest, so a
+concurrent write between the last check and rename can still be lost. Keep
+the working copy on conflict, failure, disconnect or uncertain publication.
+Regular copies continue to require exclusive publication.
+
 ## Upload to the server
 
 The [transfer worker](../../../src/remote/sftp_transfer.rs) needs
