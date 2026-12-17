@@ -1,0 +1,52 @@
+name: Linux CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: amd64
+            runner: ubuntu-24.04
+          - platform: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Run Linux unit tests
+        run: docker build --target test --output type=cacheonly -f scripts/linux/Dockerfile .
+
+      - name: Package and verify DEB, RPM and NixOS builds
+        env:
+          EG_RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          ./scripts/build-linux.sh --docker "${{ matrix.platform }}"
+          cd target/dist
+          sha256sum --strict --check "SHA256SUMS-linux-$(uname -m)"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: elgo-linux-${{ matrix.platform }}
+          path: |
+            target/dist/*.deb
+            target/dist/*.rpm
+            target/dist/*-nixos-*.tar.gz
+            target/dist/SHA256SUMS-linux-*
+          if-no-files-found: error
+          compression-level: 0

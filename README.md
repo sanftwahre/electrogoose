@@ -70,7 +70,10 @@ Press **⌘⇧P** to find commands, open workspaces, and saved connections.
 
 ## Help and development
 
-For experimental Debian, RPM and NixOS builds, see [Linux packages](docs/guides/development.md#linux-packages).
+The release workflow builds experimental Debian, RPM and NixOS packages for
+AMD64 and ARM64. Look for them on [GitHub Releases](https://github.com/sanftwahre/electrogoose/releases).
+See [Linux packages](docs/guides/development.md#linux-packages) for installation
+instructions and platform limitations.
 
 Found a bug or have a workflow in mind? [Check existing issues](https://github.com/sanftwahre/electrogoose/issues)
 or [open a new issue](https://github.com/sanftwahre/electrogoose/issues/new/choose).

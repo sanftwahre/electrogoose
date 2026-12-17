@@ -29,27 +29,35 @@ jobs:
           version=$(bash .github/scripts/release-version.sh)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  build:
+  macos:
     needs: check
     if: needs.check.outputs.version != ''
     uses: ./.github/workflows/macos.yml
     with:
       release_version: ${{ needs.check.outputs.version }}
 
+  linux:
+    needs: check
+    if: needs.check.outputs.version != ''
+    uses: ./.github/workflows/linux.yml
+    with:
+      release_version: ${{ needs.check.outputs.version }}
+
   publish:
-    needs: [check, build]
+    needs: [check, macos, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: elgo-macos
+          pattern: elgo-*
+          merge-multiple: true
           path: dist
 
-      - name: Verify installer checksum
+      - name: Verify macOS and Linux release assets
         working-directory: dist
-        run: sha256sum --check SHA256SUMS
+        run: sha256sum --strict --check SHA256SUMS SHA256SUMS-linux-x86_64 SHA256SUMS-linux-aarch64
 
       - uses: actions/checkout@v6
         with:
@@ -73,5 +81,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*.dmg dist/*.deb dist/*.rpm dist/*-nixos-*.tar.gz \
+            dist/SHA256SUMS dist/SHA256SUMS-linux-x86_64 dist/SHA256SUMS-linux-aarch64 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

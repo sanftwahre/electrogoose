@@ -171,18 +171,23 @@ each target distribution. Test file operations in a disposable directory.
 **Linux deletes files permanently.** Trash, native video playback, video
 thumbnails and Keychain password storage are macOS-only.
 
-The tag workflow currently publishes only macOS artifacts. Before publishing
-Linux packages, choose the supported distributions and architectures, run
-`cargo test --locked --lib --bins` on Linux, check clean installs and upgrades,
-and verify `sha256sum -c SHA256SUMS-linux-<arch>` in the output directory.
+Before tagging a release, check clean installs and upgrades on each target
+distribution. Use a manual Linux CI run to test the packages before publication.
 
 ## CI and releases
 
 [macOS CI](../../.github/workflows/macos.yml) runs on branch pushes, pull requests
-and manual runs. It builds on Apple Silicon, runs the release rule tests and
-Rust library and binary unit tests, then packages and verifies the installer.
+and manual runs. On Apple Silicon, it runs the release rule tests and Rust
+library and binary unit tests, then builds, packages and verifies the installer.
 Download the `elgo-macos` workflow artifact for the DMG and
 `SHA256SUMS`. The Docker-based SFTP integration test runs separately.
+
+[Linux CI](../../.github/workflows/linux.yml) runs on pull requests, manual
+runs and qualifying release tags. Separate AMD64 and ARM64 runners run
+`cargo test --locked --lib --bins` in the Debian 13 build environment, then
+build and verify the DEB, RPM and NixOS packages. Download the
+`elgo-linux-amd64` or `elgo-linux-arm64` workflow artifact to try a build
+without publishing a release.
 
 Use [release.sh](../../release.sh) to set the next app version, commit
 only `Cargo.toml` and `Cargo.lock`, and create an annotated `vX.Y.Z` tag.
@@ -212,7 +217,7 @@ in one step, start on an up-to-date `main` and add `--push`.
 The script pushes `main` and the new tag to `origin` atomically. This includes
 any earlier unpushed commits on `main`. When a release tag points to the exact
 commit pushed to `main`, the branch workflow runs only a tag check on Linux.
-The Release workflow runs the macOS build once for the tag.
+The Release workflow builds macOS and both Linux architectures in parallel.
 
 To publish an existing local release
 or retry a rejected push, use `git push --atomic --no-follow-tags origin main refs/tags/v1.3.0`
@@ -224,11 +229,21 @@ such as `0.1.0` or `v0.1.0`.
 The tagged commit must be reachable from `main` when the workflow starts
 and again before publication. Earlier commits on `main` qualify. Tags on
 unmerged commits and prerelease tags such as `v0.1.0-rc1` do not publish.
-The workflow runs macOS CI on the tagged commit, checks the installer
-checksum and attaches the DMG and `SHA256SUMS` to a GitHub Release with
-generated notes. The numeric tag version appears in the filename, app bundle
-and About dialog. To verify a download, put both files in the same directory
-and run `shasum -a 256 -c SHA256SUMS` there.
+All three builds must pass on the tagged commit. The workflow verifies the
+downloaded artifacts against their checksums and publishes them together in
+one GitHub Release with generated notes. The numeric tag version appears in
+the filenames, app bundle and About dialog.
+
+| Platform | Downloads | Checksum file |
+| --- | --- | --- |
+| macOS Apple Silicon | DMG | `SHA256SUMS` |
+| Linux AMD64 | DEB, RPM, NixOS archive | `SHA256SUMS-linux-x86_64` |
+| Linux ARM64 | DEB, RPM, NixOS archive | `SHA256SUMS-linux-aarch64` |
+
+Save your download and its checksum file in the same directory. On macOS,
+run `shasum -a 256 -c SHA256SUMS`. On Linux, run
+`sha256sum --check --ignore-missing "SHA256SUMS-linux-$(uname -m)"`
+and check that your package is listed as `OK`.
 
 ## Application icons
 

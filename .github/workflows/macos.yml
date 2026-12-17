@@ -59,9 +59,6 @@ jobs:
           rustup default stable
           xcrun -sdk macosx metal -v || xcodebuild -downloadComponent MetalToolchain
 
-      - name: Build
-        run: cargo build --locked
-
       - name: Test
         run: cargo test --locked --lib --bins
 
@@ -71,7 +68,7 @@ jobs:
         run: |
           ./scripts/build-macos.sh
           cd target/dist
-          shasum -a 256 *.dmg > SHA256SUMS
+          shasum -a 256 -- *.dmg > SHA256SUMS
 
       - uses: actions/upload-artifact@v6
         with:
