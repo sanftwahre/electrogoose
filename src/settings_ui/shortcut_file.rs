@@ -39,7 +39,7 @@ impl ShortcutFile {
         if let Some(original) = &self.contents {
             if !self.path.symlink_metadata()?.is_file() || fs::read(&self.path)? != *original {
                 return Err(io::Error::other(
-                    "shortcuts.json changed or is a symbolic link. Check the file and restart elgo.",
+                    "shortcuts.json changed or is a symbolic link. Check the file and restart Elgo.",
                 ));
             }
             file.persist(&self.path).map_err(|e| e.error)?;

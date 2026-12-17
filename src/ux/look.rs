@@ -142,7 +142,7 @@ impl ExplorerShell {
                                 div()
                                     .text_size(px(18.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(env!("CARGO_PKG_NAME")),
+                                    .child(APP_NAME),
                             )
                             .child(
                                 div()

@@ -290,13 +290,12 @@ mod tests {
         cx.simulate_click(bounds.center(), Modifiers::none());
     }
 
-    #[gpui::test]
-    fn repeated_saved_connect_starts_one_attempt(cx: &mut TestAppContext) {
-        // Leave the connection task queued so the test never contacts a server.
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        let (view, cx) = cx.add_window_view(|window, cx| {
+    fn open_shell<'a>(
+        cx: &'a mut TestAppContext,
+        runtime: &tokio::runtime::Runtime,
+    ) -> (Entity<ExplorerShell>, &'a mut VisualTestContext) {
+        cx.update(|cx| crate::apply_shortcuts(&crate::Shortcuts::default(), cx));
+        cx.add_window_view(|window, cx| {
             ExplorerShell::new(
                 crate::FileOperationQueue::new(runtime.handle()),
                 crate::Settings::default(),
@@ -305,7 +304,16 @@ mod tests {
                 window,
                 cx,
             )
-        });
+        })
+    }
+
+    #[gpui::test]
+    fn repeated_saved_connect_starts_one_attempt(cx: &mut TestAppContext) {
+        // Leave the connection task queued so the test never contacts a server.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let (view, cx) = open_shell(cx, &runtime);
         cx.update(|window, cx| {
             view.update(cx, |shell, cx| {
                 shell.remote.dialog = Some(cx.new(|cx| ConnectionDialog::new(shell.theme, cx)));
@@ -336,14 +344,7 @@ mod tests {
     #[gpui::test]
     fn saved_list_scrolls_without_growing_and_preserves_new_form(cx: &mut TestAppContext) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let fixture = tempfile::tempdir().unwrap();
-        let (view, cx, _, _) = crate::file_interaction_tests::open_workspaces(
-            cx,
-            &runtime,
-            fixture.path(),
-            fixture.path(),
-            true,
-        );
+        let (view, cx) = open_shell(cx, &runtime);
         cx.update(|_, cx| {
             view.update(cx, |shell, cx| {
                 let form = cx.new(|cx| ConnectionDialog::new(shell.theme, cx));

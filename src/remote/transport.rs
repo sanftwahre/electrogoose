@@ -47,7 +47,7 @@ impl fmt::Display for TransportError {
                     && io.kind() == std::io::ErrorKind::HostUnreachable
                 {
                     f.write_str(
-                        ". For a local server, check System Settings → Privacy & Security → Local Network for elgo or the app that launched it, then retry.",
+                        ". For a local server, check System Settings → Privacy & Security → Local Network for Elgo or the app that launched it, then retry.",
                     )?;
                 }
                 Ok(())

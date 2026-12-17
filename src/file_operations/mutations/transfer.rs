@@ -236,6 +236,14 @@ fn same_entry(first: &Stat, second: &Stat) -> bool {
     first.st_dev == second.st_dev && first.st_ino == second.st_ino
 }
 
+#[allow(
+    clippy::useless_conversion,
+    reason = "st_mode is u16 on macOS and u32 on Linux"
+)]
+fn mode_bits(stat: &Stat) -> u32 {
+    u32::from(stat.st_mode)
+}
+
 fn copy_entry(
     source: &SourceEntry<'_>,
     destination: &Path,
@@ -299,7 +307,7 @@ fn copy_directory(
         return super::invalid_path(source.path, "the copy staging folder is inside the source");
     }
     // Keep staged directories removable if a later child fails or the copy is cancelled.
-    let permissions = (u32::from(stat.st_mode) & 0o777) | 0o700;
+    let permissions = (mode_bits(&stat) & 0o777) | 0o700;
     at(
         fs::create_dir(destination),
         destination,
@@ -369,13 +377,7 @@ fn copy_file(
     )?;
     let stat = at(unix::fstat(&input), source.path, "recheck source file")?;
     source.verify(&stat)?;
-    preserve_file_metadata(
-        &input,
-        source.path,
-        &output,
-        destination,
-        u32::from(stat.st_mode),
-    )
+    preserve_file_metadata(&input, source.path, &output, destination, mode_bits(&stat))
 }
 
 /// Stream only the captured length even if a concurrent writer appends to the file.

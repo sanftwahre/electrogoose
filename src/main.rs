@@ -78,6 +78,8 @@ actions!(
     ]
 );
 
+const APP_NAME: &str = "Elgo";
+
 #[derive(Clone)]
 struct TabDrag {
     id: TabId,
@@ -2366,7 +2368,7 @@ fn main() {
                 Err(error) => storage_warnings.push(error.to_string()),
             }
         }
-        Err(error) => storage_warnings.push(format!("Could not open elgo storage · {error}")),
+        Err(error) => storage_warnings.push(format!("Could not open {APP_NAME} storage · {error}")),
     }
     for warning in &storage_warnings {
         eprintln!("{warning}");

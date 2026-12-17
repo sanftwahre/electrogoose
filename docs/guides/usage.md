@@ -1,4 +1,4 @@
-# Using elgo
+# Using Elgo
 
 [Workspaces](#workspaces) · [Find](#find-files-and-folders) · [Settings](#configuration) · [File operations](#file-operations) · [SFTP](#remote-workspaces) · [Media Mode](#media-mode)
 
@@ -121,7 +121,7 @@ the tree and skips traversal through symbolic links.
 
 ## Configuration
 
-Press **⌘ ,**, choose **elgo → Settings…**, or search for **Open Settings**
+Press **⌘ ,**, choose **Elgo → Settings…**, or search for **Open Settings**
 in the command palette. Use ↑ and ↓ to move between settings, ← and → to
 change a value, and Space to toggle a switch. Enter saves and Escape cancels.
 
@@ -134,9 +134,9 @@ The panel previews appearance changes as you edit. Saving applies them across
 the window. File view, hidden files, and preview pane defaults apply to new
 workspaces so existing tabs keep their layout.
 
-elgo creates `~/.eg/config.yml` on first launch. Saving rewrites the
+Elgo creates `~/.eg/config.yml` on first launch. Saving rewrites the
 YAML, including formatting and comments. If you edit the file by hand, restart
-elgo to load your changes. Omitted fields use the defaults below.
+Elgo to load your changes. Omitted fields use the defaults below.
 
 ```yaml
 show_hidden_files: false
@@ -153,7 +153,7 @@ video_json: true
 
 ### Save and restore a layout
 
-When you close the window or quit, elgo saves the window size,
+When you close the window or quit, Elgo saves the window size,
 position and display mode in `~/.eg/window.json` and your workspaces in
 `~/.eg/session.json`. The next launch restores folder paths, tab order,
 active and minimized tabs, dock and preview sizes, view preferences and
@@ -285,20 +285,20 @@ you choose to save trust.
 
 On macOS 15 or later, allow local network access when connecting to a nearby
 server. If you see **No route to host** even though Terminal connects, check
-**System Settings → Privacy & Security → Local Network** for elgo
+**System Settings → Privacy & Security → Local Network** for Elgo
 or the app that launched it, then reconnect. macOS automatically allows
 [commands run from Terminal](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy#macOS-considerations).
 
-elgo connects directly to the host and port you enter. It doesn't read
+Elgo connects directly to the host and port you enter. It doesn't read
 `~/.ssh/config`. If you use an SSH alias, run `ssh -G alias` in Terminal
-to check the effective `hostname` and `port`. elgo doesn't use OpenSSH jump
+to check the effective `hostname` and `port`. Elgo doesn't use OpenSSH jump
 hosts or proxy commands.
 
 For one saved password, macOS may ask to “use your confidential information”
 and then to “access key” for `io.github.sanftwahre.elgo.sftp`. Passwords saved
 by earlier builds may still show `io.github.sanftwahre.eg.sftp` or
 `com.electro-goose.sftp`. **Allow** grants one-time access. If you trust this
-elgo build and want it to read that saved password on future connections,
+Elgo build and want it to read that saved password on future connections,
 choose **Always Allow** on the
 first prompt. This can also prevent the second prompt. With ad hoc signing,
 macOS can ask again after a rebuild.
@@ -341,10 +341,10 @@ it or retry the whole folder under a fresh name. A failed or cancelled folder
 download can leave a local staging directory.
 
 On servers that support disk sync, **Syncing to disk on server** means all
-bytes for the current file have arrived. elgo waits up to five minutes for the
+bytes for the current file have arrived. Elgo waits up to five minutes for the
 server to confirm the sync before making that file visible under its final name.
 
-Open workspace **Logs** with **Command + Shift + L** on macOS. elgo also appends
+Open workspace **Logs** with **Command + Shift + L** on macOS. Elgo also appends
 each SFTP transfer result to the owner-only file `~/.eg/transfers.log`. Each
 line is a JSON record with a timestamp, transfer route, counts, and details
 including errors and any recovery or staging paths. The file can contain
@@ -391,6 +391,6 @@ excerpt and its source audio. Start–end accepts seconds in its numeric fields
 and has one slider with Start and End handles that push each other when they
 meet. Both boundaries also have a **Use playhead** action. The last two
 choices produce adjacent version 1 JSON named after the actual copied video.
-Every choice copies the original bytes. elgo keeps edits as drafts
+Every choice copies the original bytes. Elgo keeps edits as drafts
 until you copy. See [media copy and undo](../features/media/copy.md) and
 the [Compy sidecar contract](../features/media/compy.md).

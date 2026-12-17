@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $(uname -s) != Darwin ]]; then
-    echo "Building the elgo disk image requires macOS." >&2
+    echo "Building the Elgo disk image requires macOS." >&2
     exit 1
 fi
 
@@ -26,7 +26,7 @@ bundle_version=${version%%[-+]*}
 mkdir -p target/dist
 work=$(mktemp -d "$PWD/target/macos.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-app="$work/image/elgo.app"
+app="$work/image/Elgo.app"
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources"
 cp "$binary" "$app/Contents/MacOS/"
@@ -40,7 +40,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>elgo</string>
+    <key>CFBundleName</key><string>Elgo</string>
+    <key>CFBundleDisplayName</key><string>Elgo</string>
     <key>CFBundleIdentifier</key><string>io.github.sanftwahre.elgo</string>
     <key>CFBundleExecutable</key><string>elgo</string>
     <key>CFBundleIconFile</key><string>AppIcon.icns</string>
@@ -49,7 +50,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key><string>$bundle_version</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>elgo uses SSH and SFTP to browse and transfer files on local servers you choose.</string>
+    <string>Elgo uses SSH and SFTP to browse and transfer files on local servers you choose.</string>
 </dict>
 </plist>
 PLIST
@@ -60,7 +61,7 @@ codesign --verify --strict "$app"
 
 ln -s /Applications "$work/image/Applications"
 dmg="target/dist/elgo-$version-macos-$arch.dmg"
-hdiutil create -volname "elgo" -srcfolder "$work/image" -format UDZO "$work/app.dmg"
+hdiutil create -volname "Elgo" -srcfolder "$work/image" -format UDZO "$work/app.dmg"
 hdiutil verify "$work/app.dmg"
 mv -f "$work/app.dmg" "$dmg"
 echo "Built $dmg"

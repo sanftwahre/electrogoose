@@ -2,7 +2,7 @@
   <img src="assets/electro-goose.png" width="144" height="144" alt="elgo logo">
 </p>
 
-<h1 align="center">elgo</h1>
+<h1 align="center">Elgo</h1>
 
 <p align="center">
   A keyboard-first file explorer for macOS with split panes, SFTP and built-in SSH terminals.
@@ -69,6 +69,8 @@ Try **⌥⌘→** to open a second pane, then **⌘K** to connect to a server.
 Press **⌘⇧P** to find commands, open workspaces, and saved connections.
 
 ## Help and development
+
+For experimental Debian, RPM and NixOS builds, see [Linux packages](docs/guides/development.md#linux-packages).
 
 Found a bug or have a workflow in mind? [Check existing issues](https://github.com/sanftwahre/electrogoose/issues)
 or [open a new issue](https://github.com/sanftwahre/electrogoose/issues/new/choose).

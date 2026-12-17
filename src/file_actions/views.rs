@@ -1,6 +1,6 @@
 use super::{DialogTarget, ExplorerShell, Transfer};
 use crate::{TextTooltip, assets, modal, theme::Theme};
-use electro_goose::TabId;
+use electro_goose::{TabId, remote_workspace::RemoteEntry};
 use gpui::{Context, Div, Stateful, Window, div, prelude::*, px};
 use std::{
     path::{Path, PathBuf},
@@ -95,6 +95,42 @@ pub(crate) fn drop_target(
         ))
 }
 
+fn path_list(theme: Theme) -> Stateful<Div> {
+    div()
+        .id("file-dialog-paths")
+        .flex_none()
+        .max_h(px(144.))
+        .overflow_y_scroll()
+        .text_sm()
+        .text_color(theme.muted)
+}
+
+fn path_row(index: usize, path: gpui::SharedString, theme: Theme) -> Stateful<Div> {
+    div()
+        .id(("file-dialog-path", index))
+        .debug_selector(|| format!("file-dialog-path-{index}"))
+        .tooltip(move |_, cx| {
+            cx.new(|_| TextTooltip {
+                text: path.clone(),
+                theme,
+            })
+            .into()
+        })
+}
+
+fn remote_delete_paths(entries: &[RemoteEntry], theme: Theme) -> Stateful<Div> {
+    path_list(theme).children(entries.iter().enumerate().map(|(index, entry)| {
+        let path = String::from_utf8_lossy(entry.path.as_bytes()).into_owned();
+        path_row(index, path.into(), theme)
+            .w_full()
+            .whitespace_normal()
+            .text_color(theme.text)
+            .py_1()
+            .when(index > 0, |row| row.border_t_1().border_color(theme.border))
+            .child(String::from_utf8_lossy(&entry.name).into_owned())
+    }))
+}
+
 pub(crate) fn render_file_dialog(
     shell: &ExplorerShell,
     cx: &mut Context<ExplorerShell>,
@@ -109,27 +145,33 @@ pub(crate) fn render_file_dialog(
     let theme = shell.theme;
     let permanent_delete_note =
         "Selected folders and all their contents will be deleted. This cannot be undone.";
+    let local_row = |index, path: &Path| {
+        let text: gpui::SharedString = path.display().to_string().into();
+        path_row(index, text.clone(), theme).truncate().child(text)
+    };
     let (heading, verb, icon, paths, note) = match &dialog.target {
         DialogTarget::NewFolder(path) => (
             "New folder".into(),
             "Create",
             assets::NEW_FOLDER_ICON,
-            vec![path.display().to_string()],
+            path_list(theme).child(local_row(0, path)),
             None,
         ),
         DialogTarget::Rename(path) => (
             "Rename".into(),
             "Rename",
             assets::RENAME_ICON,
-            vec![path.display().to_string()],
+            path_list(theme).child(local_row(0, path)),
             None,
         ),
         DialogTarget::Delete(paths) => {
             let count = selected_items(paths.len());
-            let paths = paths
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect();
+            let paths = path_list(theme).children(
+                paths
+                    .iter()
+                    .enumerate()
+                    .map(|(index, path)| local_row(index, path)),
+            );
             if cfg!(target_os = "macos") {
                 (
                     format!("Move {count} to Trash?"),
@@ -150,16 +192,11 @@ pub(crate) fn render_file_dialog(
         }
         DialogTarget::RemoteDelete(deletion) => {
             let count = selected_items(deletion.entries.len());
-            let paths = deletion
-                .entries
-                .iter()
-                .map(|entry| String::from_utf8_lossy(entry.path.as_bytes()).into_owned())
-                .collect();
             (
                 format!("Permanently delete {count} from {}?", deletion.label),
                 "Delete Permanently",
                 assets::TRASH_ICON,
-                paths,
+                remote_delete_paths(&deletion.entries, theme),
                 Some(permanent_delete_note),
             )
         }
@@ -177,30 +214,7 @@ pub(crate) fn render_file_dialog(
         .when_some(note, |el, note| {
             el.child(div().flex_none().text_color(theme.danger).child(note))
         })
-        .child(
-            div()
-                .id("file-dialog-paths")
-                .flex_none()
-                .max_h(px(144.))
-                .overflow_y_scroll()
-                .text_sm()
-                .text_color(theme.muted)
-                .children(paths.into_iter().enumerate().map(|(index, path)| {
-                    let text: gpui::SharedString = path.into();
-                    let tooltip = text.clone();
-                    div()
-                        .id(("file-dialog-path", index))
-                        .truncate()
-                        .tooltip(move |_, cx| {
-                            cx.new(|_| TextTooltip {
-                                text: tooltip.clone(),
-                                theme,
-                            })
-                            .into()
-                        })
-                        .child(text)
-                })),
-        )
+        .child(paths)
         .when_some(dialog.input.clone(), |el, input| {
             el.child(modal::field("Name", input, theme).flex_none())
         })
@@ -246,4 +260,59 @@ pub(crate) fn render_file_dialog(
 fn selected_items(count: usize) -> String {
     let noun = if count == 1 { "item" } else { "items" };
     format!("{count} {noun}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use electro_goose::remote_workspace::{EntryKind, RemotePath};
+    use std::{cell::RefCell, time::Duration};
+
+    struct DeleteList(Vec<RemoteEntry>);
+
+    impl Render for DeleteList {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .w(px(220.))
+                .child(remote_delete_paths(&self.0, Theme::default()))
+        }
+    }
+
+    #[gpui::test]
+    fn remote_delete_wraps_names_and_shows_full_path_on_hover(cx: &mut gpui::TestAppContext) {
+        let parent = RemotePath::new(b"/archive".repeat(20))
+            .unwrap()
+            .child(b"photos-\xff")
+            .unwrap();
+        let entry = |name: &str| RemoteEntry {
+            path: parent.child(name.as_bytes()).unwrap(),
+            name: name.as_bytes().to_vec(),
+            kind: EntryKind::File,
+            size: None,
+            modified: None,
+            access: Default::default(),
+        };
+        let entries = vec![
+            entry("Zürich.jpg"),
+            entry(&format!("{}.jpg", "W".repeat(100))),
+        ];
+        let expected = String::from_utf8_lossy(entries[0].path.as_bytes()).into_owned();
+        let tooltip = Rc::new(RefCell::new(String::new()));
+        let captured = tooltip.clone();
+        let _observer = cx.update(|cx| {
+            cx.observe_new::<TextTooltip>(move |tip, _, _| {
+                *captured.borrow_mut() = tip.text.to_string();
+            })
+        });
+        let (_, cx) = cx.add_window_view(|_, _| DeleteList(entries));
+        cx.run_until_parked();
+        let short = cx.debug_bounds("file-dialog-path-0").unwrap();
+        let long = cx.debug_bounds("file-dialog-path-1").unwrap();
+        assert_eq!(long.size.width, px(220.));
+        assert!(long.size.height > short.size.height * 2.);
+        cx.simulate_mouse_move(short.center(), None, gpui::Modifiers::none());
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        assert_eq!(*tooltip.borrow(), expected);
+    }
 }

@@ -165,7 +165,7 @@ impl SettingsFile {
             || fs::read_to_string(&self.path)? != self.contents
         {
             return Err(io::Error::other(
-                "config.yml changed or is a symbolic link. Check the file and restart elgo.",
+                "config.yml changed or is a symbolic link. Check the file and restart Elgo.",
             ));
         }
         temp.persist(&self.path).map_err(|error| error.error)?;

@@ -45,7 +45,7 @@ impl ExplorerShell {
         }
         let Some(file) = self.shortcut_file.clone() else {
             editor.error = Some(
-                "Could not load ~/.eg/shortcuts.json. Check the file and restart elgo.".into(),
+                "Could not load ~/.eg/shortcuts.json. Check the file and restart Elgo.".into(),
             );
             cx.notify();
             return;

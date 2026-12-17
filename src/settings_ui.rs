@@ -102,7 +102,7 @@ impl ExplorerShell {
         }
         let Some(file) = self.settings_file.clone() else {
             page.error =
-                Some("Could not load ~/.eg/config.yml. Check the file and restart elgo.".into());
+                Some("Could not load ~/.eg/config.yml. Check the file and restart Elgo.".into());
             cx.notify();
             return;
         };

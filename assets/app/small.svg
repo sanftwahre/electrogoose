@@ -2,46 +2,40 @@
   <title>elgo</title>
   <defs>
     <linearGradient id="base" x1=".2" y1="0" x2=".6" y2="1">
-      <stop stop-color="#19407b"/>
-      <stop offset=".48" stop-color="#06142f"/>
-      <stop offset="1" stop-color="#142c50"/>
+      <stop stop-color="#18365e"/>
+      <stop offset="1" stop-color="#0d1d35"/>
     </linearGradient>
     <linearGradient id="blue" x1="0" y1="0" x2=".65" y2="1">
-      <stop stop-color="#7bbfff"/>
-      <stop offset=".48" stop-color="#276cd4"/>
-      <stop offset="1" stop-color="#0b2c73"/>
+      <stop stop-color="#699fe3"/>
+      <stop offset="1" stop-color="#306bbb"/>
     </linearGradient>
     <linearGradient id="navy" x1=".5" y1="0" x2=".2" y2="1">
-      <stop stop-color="#071c49"/>
-      <stop offset="1" stop-color="#205bac"/>
+      <stop stop-color="#102c57"/>
+      <stop offset="1" stop-color="#214f8b"/>
     </linearGradient>
     <linearGradient id="cobalt" x1="0" y1="0" x2=".9" y2=".7">
-      <stop stop-color="#194689"/>
-      <stop offset=".54" stop-color="#286bcc"/>
-      <stop offset="1" stop-color="#0a275c"/>
+      <stop stop-color="#254f8d"/>
+      <stop offset="1" stop-color="#173969"/>
     </linearGradient>
     <linearGradient id="silver" x1="0" y1="0" x2="1" y2=".7">
-      <stop stop-color="#f0fbff"/>
-      <stop offset="1" stop-color="#83acd8"/>
+      <stop stop-color="#edf6ff"/>
+      <stop offset="1" stop-color="#b0cbe6"/>
     </linearGradient>
     <linearGradient id="slate" x1=".1" y1="0" x2=".9" y2=".8">
-      <stop stop-color="#8faed1"/>
-      <stop offset=".48" stop-color="#435978"/>
-      <stop offset="1" stop-color="#122543"/>
+      <stop stop-color="#617fa0"/>
+      <stop offset="1" stop-color="#304665"/>
     </linearGradient>
     <linearGradient id="steel" x1=".3" y1="0" x2=".6" y2="1">
-      <stop stop-color="#344766"/>
-      <stop offset=".53" stop-color="#839fc2"/>
-      <stop offset="1" stop-color="#273853"/>
+      <stop stop-color="#87a3c0"/>
+      <stop offset="1" stop-color="#4c6788"/>
     </linearGradient>
     <linearGradient id="shadow" x1=".6" y1="0" x2=".5" y2="1">
-      <stop stop-color="#091831"/>
-      <stop offset="1" stop-color="#405474"/>
+      <stop stop-color="#1d324e"/>
+      <stop offset="1" stop-color="#445f7e"/>
     </linearGradient>
     <linearGradient id="breast" x1="0" y1=".3" x2=".83" y2=".55">
-      <stop stop-color="#0b1831"/>
-      <stop offset=".73" stop-color="#394e6c"/>
-      <stop offset="1" stop-color="#102242"/>
+      <stop stop-color="#0d1c34"/>
+      <stop offset="1" stop-color="#243c5b"/>
     </linearGradient>
   </defs>
 

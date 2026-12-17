@@ -1,244 +1,199 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 -6 512 512" role="img" aria-labelledby="title desc">
   <title id="title">elgo</title>
-  <desc id="desc">A right-facing goose folded from midnight blue and charcoal triangles.</desc>
+  <desc id="desc">A right-facing goose folded from matte blue and charcoal triangles.</desc>
 
   <defs>
     <linearGradient id="crown" gradientUnits="userSpaceOnUse" x1="300" y1="56" x2="373" y2="34">
-      <stop stop-color="#448fe1"/>
-      <stop offset=".46" stop-color="#bef0ff"/>
-      <stop offset="1" stop-color="#508dd8"/>
+      <stop stop-color="#b2d0ea"/>
+      <stop offset="1" stop-color="#83acd5"/>
     </linearGradient>
     <linearGradient id="forehead" gradientUnits="userSpaceOnUse" x1="318" y1="49" x2="345" y2="83">
-      <stop stop-color="#509ef2"/>
-      <stop offset=".38" stop-color="#2059a5"/>
-      <stop offset="1" stop-color="#0b204c"/>
+      <stop stop-color="#4884c6"/>
+      <stop offset="1" stop-color="#2a5fa0"/>
     </linearGradient>
     <linearGradient id="temple" gradientUnits="userSpaceOnUse" x1="358" y1="47" x2="401" y2="69">
-      <stop stop-color="#265aa7"/>
-      <stop offset=".55" stop-color="#112f68"/>
-      <stop offset="1" stop-color="#081634"/>
+      <stop stop-color="#234a7d"/>
+      <stop offset="1" stop-color="#173359"/>
     </linearGradient>
     <linearGradient id="brow" gradientUnits="userSpaceOnUse" x1="385" y1="60" x2="397" y2="84">
-      <stop stop-color="#163971"/>
-      <stop offset="1" stop-color="#030f26"/>
+      <stop stop-color="#142c50"/>
+      <stop offset="1" stop-color="#0a1b34"/>
     </linearGradient>
     <linearGradient id="nape" gradientUnits="userSpaceOnUse" x1="298" y1="64" x2="327" y2="103">
-      <stop stop-color="#326bb6"/>
-      <stop offset=".52" stop-color="#102e65"/>
-      <stop offset="1" stop-color="#06122b"/>
+      <stop stop-color="#1b4071"/>
+      <stop offset="1" stop-color="#0e2446"/>
     </linearGradient>
     <linearGradient id="mask" gradientUnits="userSpaceOnUse" x1="375" y1="79" x2="403" y2="120">
-      <stop stop-color="#071229"/>
-      <stop offset=".7" stop-color="#132e5b"/>
-      <stop offset="1" stop-color="#254a77"/>
+      <stop stop-color="#091831"/>
+      <stop offset="1" stop-color="#193456"/>
     </linearGradient>
     <linearGradient id="cheek" gradientUnits="userSpaceOnUse" x1="343" y1="89" x2="396" y2="126">
-      <stop stop-color="#f2fcff"/>
-      <stop offset=".46" stop-color="#b6d8f5"/>
-      <stop offset="1" stop-color="#5f86b0"/>
+      <stop stop-color="#f0f6fb"/>
+      <stop offset="1" stop-color="#b5cfe4"/>
     </linearGradient>
     <linearGradient id="chin" gradientUnits="userSpaceOnUse" x1="367" y1="116" x2="370" y2="144">
-      <stop stop-color="#314e70"/>
-      <stop offset=".65" stop-color="#769bbd"/>
-      <stop offset="1" stop-color="#b3d2e7"/>
+      <stop stop-color="#7593b1"/>
+      <stop offset="1" stop-color="#95afc7"/>
     </linearGradient>
     <linearGradient id="eye" gradientUnits="userSpaceOnUse" x1="377" y1="68" x2="380" y2="79">
       <stop stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#8adfff"/>
+      <stop offset="1" stop-color="#d4ecff"/>
     </linearGradient>
     <linearGradient id="bill" gradientUnits="userSpaceOnUse" x1="420" y1="84" x2="478" y2="132">
-      <stop stop-color="#465a78"/>
-      <stop offset=".42" stop-color="#94acc8"/>
-      <stop offset="1" stop-color="#2e405c"/>
+      <stop stop-color="#869eb9"/>
+      <stop offset="1" stop-color="#526b88"/>
     </linearGradient>
     <linearGradient id="mandible" gradientUnits="userSpaceOnUse" x1="450" y1="111" x2="452" y2="128">
-      <stop stop-color="#0a1323"/>
-      <stop offset=".7" stop-color="#35465e"/>
-      <stop offset="1" stop-color="#687f9c"/>
+      <stop stop-color="#19283f"/>
+      <stop offset="1" stop-color="#32455f"/>
     </linearGradient>
     <linearGradient id="collar" gradientUnits="userSpaceOnUse" x1="291" y1="107" x2="341" y2="100">
-      <stop stop-color="#21437b"/>
-      <stop offset=".68" stop-color="#091e46"/>
-      <stop offset="1" stop-color="#030b1e"/>
+      <stop stop-color="#122c51"/>
+      <stop offset="1" stop-color="#09172d"/>
     </linearGradient>
     <linearGradient id="neck" gradientUnits="userSpaceOnUse" x1="286" y1="116" x2="327" y2="158">
-      <stop stop-color="#5094db"/>
-      <stop offset=".36" stop-color="#1c4f93"/>
-      <stop offset="1" stop-color="#091b41"/>
+      <stop stop-color="#305f99"/>
+      <stop offset="1" stop-color="#1c3c69"/>
     </linearGradient>
     <linearGradient id="throat" gradientUnits="userSpaceOnUse" x1="360" y1="133" x2="378" y2="185">
-      <stop stop-color="#050c17"/>
-      <stop offset="1" stop-color="#344966"/>
+      <stop stop-color="#0c182a"/>
+      <stop offset="1" stop-color="#1e3047"/>
     </linearGradient>
     <linearGradient id="steel" gradientUnits="userSpaceOnUse" x1="359" y1="129" x2="317" y2="240">
-      <stop stop-color="#16243b"/>
-      <stop offset=".49" stop-color="#4a607f"/>
-      <stop offset="1" stop-color="#101d37"/>
+      <stop stop-color="#495f7b"/>
+      <stop offset="1" stop-color="#253a56"/>
     </linearGradient>
     <linearGradient id="indigo" gradientUnits="userSpaceOnUse" x1="307" y1="139" x2="347" y2="236">
-      <stop stop-color="#0a1c44"/>
-      <stop offset=".46" stop-color="#174183"/>
-      <stop offset="1" stop-color="#030e25"/>
+      <stop stop-color="#081c3e"/>
+      <stop offset="1" stop-color="#133463"/>
     </linearGradient>
     <linearGradient id="shoulder" gradientUnits="userSpaceOnUse" x1="352" y1="232" x2="419" y2="269">
-      <stop stop-color="#293b58"/>
-      <stop offset=".52" stop-color="#809ab7"/>
-      <stop offset="1" stop-color="#3d526f"/>
+      <stop stop-color="#819bb6"/>
+      <stop offset="1" stop-color="#516984"/>
     </linearGradient>
     <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="389" y1="260" x2="380" y2="298">
-      <stop stop-color="#637e9e"/>
-      <stop offset=".47" stop-color="#344862"/>
-      <stop offset="1" stop-color="#111b30"/>
+      <stop stop-color="#4f6681"/>
+      <stop offset="1" stop-color="#243850"/>
     </linearGradient>
     <linearGradient id="breast" gradientUnits="userSpaceOnUse" x1="303" y1="332" x2="412" y2="366">
-      <stop stop-color="#040d1d"/>
-      <stop offset=".44" stop-color="#172945"/>
-      <stop offset=".8" stop-color="#364c6b"/>
-      <stop offset="1" stop-color="#0c1a32"/>
+      <stop stop-color="#09162b"/>
+      <stop offset="1" stop-color="#223752"/>
     </linearGradient>
     <linearGradient id="flank" gradientUnits="userSpaceOnUse" x1="385" y1="377" x2="415" y2="414">
-      <stop stop-color="#101d36"/>
-      <stop offset=".55" stop-color="#4a6283"/>
-      <stop offset="1" stop-color="#243349"/>
+      <stop stop-color="#344c6a"/>
+      <stop offset="1" stop-color="#4a6685"/>
     </linearGradient>
     <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="323" y1="464" x2="427" y2="397">
-      <stop stop-color="#1d2d4b"/>
-      <stop offset=".6" stop-color="#607c9c"/>
-      <stop offset="1" stop-color="#95b4d0"/>
+      <stop stop-color="#67809c"/>
+      <stop offset="1" stop-color="#8da7c1"/>
     </linearGradient>
     <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="39" y1="302" x2="122" y2="390">
-      <stop stop-color="#92adca"/>
-      <stop offset=".36" stop-color="#4e6584"/>
-      <stop offset=".81" stop-color="#172740"/>
-      <stop offset="1" stop-color="#0e1b33"/>
+      <stop stop-color="#728dad"/>
+      <stop offset="1" stop-color="#354f6e"/>
     </linearGradient>
     <linearGradient id="tailFold" gradientUnits="userSpaceOnUse" x1="96" y1="384" x2="162" y2="358">
-      <stop stop-color="#556e8d"/>
-      <stop offset=".57" stop-color="#293951"/>
-      <stop offset="1" stop-color="#080f21"/>
+      <stop stop-color="#384d67"/>
+      <stop offset="1" stop-color="#1c2c43"/>
     </linearGradient>
     <linearGradient id="keel" gradientUnits="userSpaceOnUse" x1="201" y1="375" x2="164" y2="465">
-      <stop stop-color="#060b18"/>
-      <stop offset=".43" stop-color="#14223c"/>
-      <stop offset="1" stop-color="#374a66"/>
+      <stop stop-color="#162640"/>
+      <stop offset="1" stop-color="#304561"/>
     </linearGradient>
     <linearGradient id="shadow" gradientUnits="userSpaceOnUse" x1="221" y1="361" x2="201" y2="409">
-      <stop stop-color="#020510"/>
-      <stop offset="1" stop-color="#12203b"/>
+      <stop stop-color="#050d1d"/>
+      <stop offset="1" stop-color="#0c192d"/>
     </linearGradient>
     <linearGradient id="flight" gradientUnits="userSpaceOnUse" x1="124" y1="124" x2="91" y2="198">
-      <stop stop-color="#9ddaff"/>
-      <stop offset=".28" stop-color="#418ff1"/>
-      <stop offset=".68" stop-color="#1456b6"/>
-      <stop offset="1" stop-color="#092964"/>
+      <stop stop-color="#74adeb"/>
+      <stop offset="1" stop-color="#3576c5"/>
     </linearGradient>
     <linearGradient id="tip" gradientUnits="userSpaceOnUse" x1="220" y1="177" x2="274" y2="246">
-      <stop stop-color="#0a2b6e"/>
-      <stop offset=".67" stop-color="#236ece"/>
-      <stop offset="1" stop-color="#5ca7f2"/>
+      <stop stop-color="#1d4885"/>
+      <stop offset="1" stop-color="#3168ac"/>
     </linearGradient>
     <linearGradient id="joint" gradientUnits="userSpaceOnUse" x1="276" y1="233" x2="302" y2="306">
-      <stop stop-color="#1d4e9e"/>
-      <stop offset="1" stop-color="#040e29"/>
+      <stop stop-color="#1e4275"/>
+      <stop offset="1" stop-color="#11274c"/>
     </linearGradient>
     <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="146" y1="164" x2="109" y2="248">
-      <stop stop-color="#051a42"/>
-      <stop offset=".45" stop-color="#0b337b"/>
-      <stop offset=".8" stop-color="#185bb2"/>
-      <stop offset="1" stop-color="#0c386e"/>
+      <stop stop-color="#123465"/>
+      <stop offset="1" stop-color="#205294"/>
     </linearGradient>
     <linearGradient id="under" gradientUnits="userSpaceOnUse" x1="173" y1="246" x2="177" y2="266">
-      <stop stop-color="#020719"/>
-      <stop offset="1" stop-color="#123265"/>
+      <stop stop-color="#07152e"/>
+      <stop offset="1" stop-color="#0d2444"/>
     </linearGradient>
     <linearGradient id="feather" gradientUnits="userSpaceOnUse" x1="75" y1="222" x2="157" y2="298">
-      <stop stop-color="#65affc"/>
-      <stop offset=".42" stop-color="#2367c9"/>
-      <stop offset="1" stop-color="#081e50"/>
+      <stop stop-color="#437ec3"/>
+      <stop offset="1" stop-color="#244f91"/>
     </linearGradient>
     <linearGradient id="sapphire" gradientUnits="userSpaceOnUse" x1="164" y1="266" x2="296" y2="382">
-      <stop stop-color="#9edbff"/>
-      <stop offset=".26" stop-color="#418feb"/>
-      <stop offset=".62" stop-color="#1458c4"/>
-      <stop offset=".89" stop-color="#09286d"/>
-      <stop offset="1" stop-color="#1558a7"/>
+      <stop stop-color="#589ce9"/>
+      <stop offset="1" stop-color="#1b57ab"/>
     </linearGradient>
     <linearGradient id="azure" gradientUnits="userSpaceOnUse" x1="134" y1="312" x2="267" y2="355">
-      <stop stop-color="#0a2257"/>
-      <stop offset=".53" stop-color="#1b58af"/>
-      <stop offset="1" stop-color="#073072"/>
+      <stop stop-color="#0f3169"/>
+      <stop offset="1" stop-color="#1c4d94"/>
     </linearGradient>
     <linearGradient id="inside" gradientUnits="userSpaceOnUse" x1="257" y1="330" x2="322" y2="307">
-      <stop stop-color="#040e2b"/>
-      <stop offset=".62" stop-color="#0f367d"/>
-      <stop offset="1" stop-color="#2c62ac"/>
+      <stop stop-color="#0c214a"/>
+      <stop offset="1" stop-color="#173b70"/>
     </linearGradient>
+    <!-- A fine, neutral grain over the facets, preserving the original alpha. -->
+    <filter id="matte" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="2" seed="17"/>
+      <feColorMatrix values="2 0 0 0 -.5
+                             2 0 0 0 -.5
+                             2 0 0 0 -.5
+                             0 0 0 0 .07"/>
+      <feComposite in2="SourceGraphic" operator="atop"/>
+    </filter>
   </defs>
 
-  <!-- A continuous base keeps the shared edges opaque at fractional scales. -->
-  <path fill="#070f22" d="M18 309 130 324 67 223 117 244 30 100 218 176 283 232 320 306 331 263 302 184 286 108 296 60 328 34 373 31 407 51 422 81 494 110 486 126 411 119 381 145 388 191 425 259 443 318 430 379 386 431 306 465 185 465 99 423Z"/>
+  <g filter="url(#matte)">
+    <!-- A continuous base keeps the shared edges opaque at fractional scales. -->
+    <path fill="#070f22" d="M18 309 130 324 67 223 117 244 30 100 218 176 283 232 320 306 331 263 302 184 286 108 296 60 328 34 373 31 407 51 422 81 494 110 486 126 411 119 381 145 388 191 425 259 443 318 430 379 386 431 306 465 185 465 99 423Z"/>
 
-  <!-- Crown, cheek and bill -->
-  <path fill="url(#crown)" d="M296 60 328 34 373 31Z"/>
-  <path fill="url(#forehead)" d="M296 60 373 31 349 78Z"/>
-  <path fill="url(#temple)" d="M373 31 407 51 349 78Z"/>
-  <path fill="url(#brow)" d="M407 51 422 81 349 78Z"/>
-  <path fill="url(#nape)" d="M296 60 349 78 286 108Z"/>
-  <path fill="url(#mask)" d="M349 78 422 81 411 119Z"/>
-  <path fill="url(#cheek)" d="M349 78 411 119 335 117Z"/>
-  <path fill="url(#chin)" d="M335 117 411 119 381 145Z"/>
-  <path fill="url(#eye)" d="M368 68 388 66 378 78Z"/>
-  <path fill="url(#bill)" d="M422 81 494 110 411 119Z"/>
-  <path fill="url(#mandible)" d="M494 110 486 126 411 119Z"/>
+    <!-- Crown, cheek and bill -->
+    <path fill="url(#crown)" d="M296 60 328 34 373 31Z"/>
+    <path fill="url(#forehead)" d="M296 60 373 31 349 78Z"/>
+    <path fill="url(#temple)" d="M373 31 407 51 349 78Z"/>
+    <path fill="url(#brow)" d="M407 51 422 81 349 78Z"/>
+    <path fill="url(#nape)" d="M296 60 349 78 286 108Z"/>
+    <path fill="url(#mask)" d="M349 78 422 81 411 119Z"/>
+    <path fill="url(#cheek)" d="M349 78 411 119 335 117Z"/>
+    <path fill="url(#chin)" d="M335 117 411 119 381 145Z"/>
+    <path fill="url(#eye)" d="M368 68 388 66 378 78Z"/>
+    <path fill="url(#bill)" d="M422 81 494 110 411 119Z"/>
+    <path fill="url(#mandible)" d="M494 110 486 126 411 119Z"/>
 
-  <!-- Neck and breast -->
-  <path fill="url(#collar)" d="M286 108 349 78 335 117Z"/>
-  <path fill="url(#neck)" d="M286 108 335 117 302 184Z"/>
-  <path fill="url(#throat)" d="M335 117 381 145 388 191Z"/>
-  <path fill="url(#steel)" d="M335 117 388 191 331 263Z"/>
-  <path fill="url(#indigo)" d="M302 184 335 117 331 263Z"/>
-  <path fill="url(#shoulder)" d="M388 191 425 259 331 263Z"/>
-  <path fill="url(#fold)" d="M331 263 425 259 443 318Z"/>
-  <path fill="url(#breast)" d="M331 263 443 318 306 465Z"/>
-  <path fill="url(#flank)" d="M443 318 430 379 306 465Z"/>
-  <path fill="url(#rim)" d="M430 379 386 431 306 465Z"/>
+    <!-- Neck and breast -->
+    <path fill="url(#collar)" d="M286 108 349 78 335 117Z"/>
+    <path fill="url(#neck)" d="M286 108 335 117 302 184Z"/>
+    <path fill="url(#throat)" d="M335 117 381 145 388 191Z"/>
+    <path fill="url(#steel)" d="M335 117 388 191 331 263Z"/>
+    <path fill="url(#indigo)" d="M302 184 335 117 331 263Z"/>
+    <path fill="url(#shoulder)" d="M388 191 425 259 331 263Z"/>
+    <path fill="url(#fold)" d="M331 263 425 259 443 318Z"/>
+    <path fill="url(#breast)" d="M331 263 443 318 306 465Z"/>
+    <path fill="url(#flank)" d="M443 318 430 379 306 465Z"/>
+    <path fill="url(#rim)" d="M430 379 386 431 306 465Z"/>
 
-  <!-- Tail and keel -->
-  <path fill="url(#tail)" d="M18 309 130 324 99 423Z"/>
-  <path fill="url(#tailFold)" d="M99 423 130 324 185 465Z"/>
-  <path fill="url(#keel)" d="M130 324 306 465 185 465Z"/>
-  <path fill="url(#shadow)" d="M130 324 296 395 306 465Z"/>
+    <!-- Tail and keel -->
+    <path fill="url(#tail)" d="M18 309 130 324 99 423Z"/>
+    <path fill="url(#tailFold)" d="M99 423 130 324 185 465Z"/>
+    <path fill="url(#keel)" d="M130 324 306 465 185 465Z"/>
+    <path fill="url(#shadow)" d="M130 324 296 395 306 465Z"/>
 
-  <!-- Wing -->
-  <path fill="url(#flight)" d="M30 100 218 176 246 248Z"/>
-  <path fill="url(#tip)" d="M218 176 283 232 246 248Z"/>
-  <path fill="url(#joint)" d="M283 232 320 306 246 248Z"/>
-  <path fill="url(#wing)" d="M30 100 246 248 117 244Z"/>
-  <path fill="url(#under)" d="M117 244 246 248 167 265Z"/>
-  <path fill="url(#feather)" d="M67 223 167 265 130 324Z"/>
-  <path fill="url(#sapphire)" d="M167 265 246 248 296 395Z"/>
-  <path fill="url(#azure)" d="M167 265 296 395 130 324Z"/>
-  <path fill="url(#inside)" d="M246 248 320 306 296 395Z"/>
-
-  <!-- Taper the reflected light along the exposed edges of the folds. -->
-  <g fill="#e2f6ff">
-    <path opacity=".84" d="M296 60 330 46 373 31 331 48Z"/>
-    <path opacity=".55" d="M296 60 330 70 349 78Z M296 60 292 87 286 108Z"/>
-    <path opacity=".75" d="M349 78 369 90 411 119Z M335 117 374 117 411 119Z"/>
-    <path opacity=".7" d="M422 81 456 96 494 110Z M411 119 453 113 494 110Z"/>
-    <path opacity=".44" d="M286 108 308 110 335 117Z M302 184 286 108 294 138Z"/>
-    <path opacity=".58" d="M335 117 335 175 331 263Z"/>
-    <path opacity=".55" d="M388 191 407 229 425 259Z M331 263 394 259 425 259Z"/>
-    <path opacity=".32" d="M331 263 385 288 443 318Z M443 318 393 374 306 465Z"/>
-    <path opacity=".58" d="M430 379 388 410 306 465Z M18 309 76 319 130 324Z"/>
-    <path opacity=".4" d="M99 423 114 370 130 324Z M185 465 241 463 306 465Z"/>
-  </g>
-  <g fill="#aeebff">
-    <path opacity=".75" d="M30 100 140 147 218 176Z M30 100 128 169 246 248Z"/>
-    <path opacity=".66" d="M218 176 257 212 283 232Z M218 176 235 215 246 248Z"/>
-    <path opacity=".45" d="M246 248 285 277 320 306Z M117 244 185 244 246 248Z"/>
-    <path opacity=".72" d="M67 223 124 249 167 265Z M167 265 200 256 246 248Z"/>
-    <path opacity=".68" d="M167 265 233 329 296 395Z M246 248 265 297 296 395Z"/>
-    <path opacity=".42" d="M130 324 204 354 296 395Z M320 306 310 351 296 395Z"/>
+    <!-- Wing -->
+    <path fill="url(#flight)" d="M30 100 218 176 246 248Z"/>
+    <path fill="url(#tip)" d="M218 176 283 232 246 248Z"/>
+    <path fill="url(#joint)" d="M283 232 320 306 246 248Z"/>
+    <path fill="url(#wing)" d="M30 100 246 248 117 244Z"/>
+    <path fill="url(#under)" d="M117 244 246 248 167 265Z"/>
+    <path fill="url(#feather)" d="M67 223 167 265 130 324Z"/>
+    <path fill="url(#sapphire)" d="M167 265 246 248 296 395Z"/>
+    <path fill="url(#azure)" d="M167 265 296 395 130 324Z"/>
+    <path fill="url(#inside)" d="M246 248 320 306 296 395Z"/>
   </g>
 </svg>

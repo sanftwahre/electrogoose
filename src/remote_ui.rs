@@ -1334,6 +1334,8 @@ impl ExplorerShell {
                     .await
                     .map_err(|e| e.to_string())?;
             let (algorithm, host_key, fingerprint) = verified_for_task.lock().map_err(|_| "Could not inspect server identity".to_string())?.clone().ok_or("Server identity unavailable")?;
+            #[cfg(not(target_os = "macos"))]
+            drop(fingerprint); // Only Keychain needs the fingerprint after verification.
             let host_check = host.clone();
             let algorithm_check = algorithm.clone();
             let host_key_check = host_key.clone();
@@ -1408,11 +1410,8 @@ impl ExplorerShell {
                 let profile = profile.clone();
                 let host = host.clone();
                 let username = username.clone();
-                let secret = secret.to_string();
                 let outcome = tokio::task::spawn_blocking(move || {
                     use std::io::Read;
-                    use zeroize::Zeroizing;
-                    let secret = Zeroizing::new(secret);
                     let directory = electro_goose::settings::user_data_directory()?;
                     let store = ProfileStore::new(directory);
                     let mut cleanup_warning = None;

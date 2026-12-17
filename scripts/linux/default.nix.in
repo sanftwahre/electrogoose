@@ -1,0 +1,23 @@
+{ pkgs ? import <nixpkgs> {} }:
+
+pkgs.stdenvNoCC.mkDerivation {
+  pname = "elgo";
+  version = "@version@";
+  src = ./usr;
+  nativeBuildInputs = [ pkgs.autoPatchelfHook pkgs.makeWrapper ];
+  buildInputs = with pkgs; [ stdenv.cc.cc.lib freetype libxcb libxkbcommon ];
+  # GPUI loads these libraries dynamically.
+  runtimeDependencies = with pkgs; map lib.getLib [ fontconfig vulkan-loader wayland ];
+
+  installPhase = ''
+    mkdir -p "$out"
+    cp -r bin share "$out/"
+    wrapProgram "$out/bin/elgo" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}
+  '';
+
+  meta = {
+    mainProgram = "elgo";
+    platforms = [ "@arch@-linux" ];
+    license = pkgs.lib.licenses.mit;
+  };
+}

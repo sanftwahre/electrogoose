@@ -324,13 +324,13 @@ pub(crate) fn apply_shortcuts(map: &Shortcuts, cx: &mut App) {
     );
     cx.set_menus(vec![
         Menu {
-            name: env!("CARGO_PKG_NAME").into(),
+            name: APP_NAME.into(),
             items: vec![
                 MenuItem::action("Settings…", OpenSettings),
                 MenuItem::action(Command::Shortcuts.label(), OpenShortcuts),
                 MenuItem::action(Command::Palette.label(), OpenPalette),
                 MenuItem::separator(),
-                MenuItem::action(concat!("Quit ", env!("CARGO_PKG_NAME")), Quit),
+                MenuItem::action(format!("Quit {APP_NAME}"), Quit),
             ],
         },
         Menu {
@@ -344,10 +344,7 @@ pub(crate) fn apply_shortcuts(map: &Shortcuts, cx: &mut App) {
         },
         Menu {
             name: "Help".into(),
-            items: vec![MenuItem::action(
-                concat!("About ", env!("CARGO_PKG_NAME")),
-                About,
-            )],
+            items: vec![MenuItem::action(format!("About {APP_NAME}"), About)],
         },
     ]);
 }
@@ -438,7 +435,7 @@ mod tests {
             "shift-y",
             "shift-f10",
             "down",
-            "cmd-q",
+            "secondary-q",
             "ctrl-banana",
         ] {
             assert!(

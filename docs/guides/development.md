@@ -1,6 +1,6 @@
 # Development and releases
 
-[Build and test](#development) · [Test results](#local-test-results) · [Installer](#macos-installer) · [Releases](#ci-and-releases) · [Icons](#application-icons)
+[Build and test](#development) · [Test results](#local-test-results) · [macOS installer](#macos-installer) · [Linux packages](#linux-packages) · [Releases](#ci-and-releases) · [Icons](#application-icons)
 
 ## Development
 
@@ -84,7 +84,7 @@ On a Mac with stable Rust, Xcode and the Metal toolchain installed, run
 
 The script builds a release binary for the host architecture and writes a
 verified disk image to `target/dist/elgo-<version>-macos-<arch>.dmg`.
-Open the DMG and drag **elgo** to **Applications**. The script signs
+Open the DMG and drag **Elgo** to **Applications**. The script signs
 the app ad hoc by default and does not notarize it, so Gatekeeper may block
 a downloaded copy.
 
@@ -95,7 +95,88 @@ For example, run `EG_CODESIGN_IDENTITY="Developer ID Application: Your Name (TEA
 The first switch from an ad hoc build may still require approval. This
 setting applies only to the packaged app.
 
-### CI and releases
+## Linux packages
+
+From macOS or Linux with Docker BuildKit, run the following from the repository
+root. Building a different CPU architecture requires Docker emulation or a
+builder for that architecture.
+
+```sh
+./scripts/build-linux.sh --docker both     # AMD64 and ARM64
+./scripts/build-linux.sh --docker amd64    # Intel and AMD x86-64
+./scripts/build-linux.sh --docker arm64    # ARM64
+```
+
+Docker uses a Debian 13 Rust builder for each architecture. Append `deb`,
+`rpm` or `nix` to build a single format. Both sets of packages can coexist
+in `target/dist/`. Debian uses `amd64` and `arm64` in filenames, while RPM,
+NixOS and the checksum files use `x86_64` and `aarch64`.
+
+### Native Linux build
+
+For a native x86-64 or ARM64 GNU/Linux build, use stable Rust and the oldest
+glibc you intend to support. The DEB and RPM record the library versions
+required by the compiled executable. For Debian 13, install the build tools with
+
+```sh
+sudo apt install build-essential cmake pkg-config libfontconfig-dev libfreetype-dev \
+  libxcb1-dev libxkbcommon-x11-dev libwayland-dev libx11-dev zlib1g-dev \
+  desktop-file-utils dpkg-dev rpm
+```
+
+The Nix target also needs a working `nix-build` (Debian package `nix-bin`)
+and `<nixpkgs>` on the Nix search path. Check with
+`nix-instantiate --find-file nixpkgs`. If you need a channel, run
+`nix-channel --add https://channels.nixos.org/nixos-unstable nixpkgs` and
+`nix-channel --update nixpkgs`.
+
+Run the build from the repository root as a regular user.
+
+```sh
+./scripts/build-linux.sh       # all three packages and SHA256SUMS-linux-<arch>
+./scripts/build-linux.sh deb   # Debian package only
+./scripts/build-linux.sh rpm   # RPM only
+./scripts/build-linux.sh nix   # NixOS package only
+```
+
+The script builds the locked release binary once, stages the desktop launcher,
+icons and licenses, and writes unsigned packages to `target/dist/`. The version
+comes from Cargo unless `EG_RELEASE_VERSION=X.Y.Z` is set. Single-format builds
+require only the selected packaging tools and skip the combined checksum file.
+
+From the download directory, install the matching DEB or RPM with the local
+package manager. For example, use `sudo apt install ./elgo_0.5.3-1_arm64.deb`
+on Debian or `sudo dnf install ./elgo-0.5.3-1.aarch64.rpm` on Fedora.
+
+The NixOS archive contains the prebuilt executable and a
+[Nix expression](https://nix.dev/manual/nix/latest/command-ref/nix-build)
+that adapts the loader and library paths to your Nix store. For example, on ARM64
+with version 0.5.3, run these commands from the download directory.
+
+```sh
+tar -xzf elgo-0.5.3-nixos-aarch64.tar.gz
+nix-build ./elgo-0.5.3-nixos-aarch64
+./result/bin/elgo
+```
+
+For a system installation, put the extracted directory next to
+`configuration.nix` and include `(import ./elgo-0.5.3-nixos-aarch64 { inherit pkgs; })`
+in `environment.systemPackages`.
+
+### Linux release checks
+
+GPUI needs an X11 or Wayland session and a working Vulkan driver. Check launch
+from the desktop menu, browsing, SFTP, terminal input and photo previews on
+each target distribution. Test file operations in a disposable directory.
+**Linux deletes files permanently.** Trash, native video playback, video
+thumbnails and Keychain password storage are macOS-only.
+
+The tag workflow currently publishes only macOS artifacts. Before publishing
+Linux packages, choose the supported distributions and architectures, run
+`cargo test --locked --lib --bins` on Linux, check clean installs and upgrades,
+and verify `sha256sum -c SHA256SUMS-linux-<arch>` in the output directory.
+
+## CI and releases
 
 [macOS CI](../../.github/workflows/macos.yml) runs on branch pushes, pull requests
 and manual runs. It builds on Apple Silicon, runs the release rule tests and
@@ -129,7 +210,11 @@ in one step, start on an up-to-date `main` and add `--push`.
 ```
 
 The script pushes `main` and the new tag to `origin` atomically. This includes
-any earlier unpushed commits on `main`. To publish an existing local release
+any earlier unpushed commits on `main`. When a release tag points to the exact
+commit pushed to `main`, the branch workflow runs only a tag check on Linux.
+The Release workflow runs the macOS build once for the tag.
+
+To publish an existing local release
 or retry a rejected push, use `git push --atomic --no-follow-tags origin main refs/tags/v1.3.0`
 with the actual tag. Running an increment command again bumps the version again.
 
@@ -167,7 +252,7 @@ The default theme is light. See [theme roles](../../src/theme.rs) and the
 [UI and UX guides](README.md). The app bundles IBM Plex Sans under the
 [SIL Open Font License](../../assets/fonts/OFL.txt).
 
-On macOS, choose **Help → About elgo** to see the app version and icon
-credits. The interface pairs original elgo goose and folder artwork with
+On macOS, choose **Help → About Elgo** to see the app version and icon
+credits. The interface pairs original Elgo goose and folder artwork with
 [Phosphor Icons](https://phosphoricons.com/) distributed under the
 [MIT License](../../assets/icons/phosphor/LICENSE).
