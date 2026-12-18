@@ -15,7 +15,9 @@ guide](../features/shortcuts/README.md) for tab navigation, focus and resizing.
 
 ### Navigate and select
 
-Double-click a folder to open it. Click a breadcrumb to return to an ancestor.
+Double-click an item or select it and press **Enter**. Folders open in the
+current tab. Regular local files open in your system's default application.
+Click a breadcrumb to return to an ancestor.
 The mouse Back and Forward buttons follow the active tab's history.
 Click an item to select it. Command-click toggles individual items, Shift-click
 selects a range and Command + A selects all visible items.
@@ -362,7 +364,7 @@ Press **Command + Shift + M** to switch between the normal dock and Media Mode.
 Source opens on the left with a preview. Destination starts in the same folder
 as Source. Run **Choose Destination Folder** from the command palette to pick
 an album folder. Both workspaces browse independently. Use Up and Down to move
-through either file list and Enter to open a selected folder. The window
+through either file list and Enter to open a selected file or folder. The window
 remembers both media workspaces when you leave and return.
 
 Press **F8** to copy the selected Source photo or video to Destination. The

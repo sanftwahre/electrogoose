@@ -14,7 +14,7 @@ use gpui::{
     Window, canvas, div, prelude::*, px, relative,
 };
 use range_slider::{Boundary, RangeTimes};
-use std::{cell::Cell, path::Path, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum MergeMode {
@@ -239,14 +239,7 @@ impl ExplorerShell {
             return false;
         };
         if self.media.preview_key.as_ref() == Some(&key) {
-            let path = key.path;
-            let task = cx.background_spawn(async move { open_default(&path) });
-            cx.spawn(async move |this, cx| {
-                if let Err(error) = task.await {
-                    let _ = this.update(cx, |this, cx| this.media_message(error, cx));
-                }
-            })
-            .detach();
+            self.open_local_file(key.workspace, key.path, Some(key.identity), cx);
         }
         cx.notify();
         true
@@ -321,27 +314,6 @@ impl ExplorerShell {
                 .into_any_element(),
         )
     }
-}
-
-fn open_default(path: &Path) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let command = "/usr/bin/open";
-    #[cfg(target_os = "linux")]
-    let command = "xdg-open";
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    {
-        let status = std::process::Command::new(command)
-            .arg(path)
-            .status()
-            .map_err(|error| format!("Could not open {}. {error}", path.display()))?;
-        if status.success() {
-            return Ok(());
-        }
-    }
-    Err(format!(
-        "Could not open {} in the default application.",
-        path.display()
-    ))
 }
 
 pub(crate) fn render_preview(

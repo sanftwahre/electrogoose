@@ -11,6 +11,7 @@ and a nonadjacent selection example.
 | Go back / forward | ⌘[ / ⌘] | Alt+← / Alt+→ |
 | Parent folder | ⌘↑ | Alt+↑ |
 | Open one selected folder | Enter or ⌘↓ | Enter or Alt+↓ |
+| Open one selected local file in its default application | Enter | Enter |
 | Refresh folder | ⌘R | F5 |
 | Select preceding / following item | ↑ / ↓ | ↑ / ↓ |
 | Move the cursor without changing selection | ⇧⌘↑ / ⇧⌘↓ | Ctrl+↑ / Ctrl+↓ |
@@ -89,7 +90,7 @@ conflicts and partial results. F7 cannot undo an ordinary copy.
 | --- | --- | --- |
 | Enter or leave Media Mode | ⇧⌘M | Ctrl+Shift+M |
 | Move between Source and Destination | ⌥← / ⌥→ | Alt+Shift+← / Alt+Shift+→ |
-| Change selection / enter folder | ↑ ↓ / Enter | ↑ ↓ / Enter |
+| Change selection / open selected file or folder | ↑ ↓ / Enter | ↑ ↓ / Enter |
 | Move between controls | Tab / ⇧Tab | Tab / Shift+Tab |
 | Adjust focused slider / jump to bounds | ← → / Home End | ← → / Home End |
 | Toggle Cinema Mode | F | F |

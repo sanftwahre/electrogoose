@@ -560,20 +560,7 @@ impl ExplorerShell {
         true
     }
 
-    pub(super) fn media_open_selected_folder(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if let Some(id) = self.focused_media_list(window)
-            && let Some(path) = self
-                .tabs
-                .get(id)
-                .and_then(|tab| tab.explorer.selected_entries().next())
-                .filter(|entry| entry.is_dir)
-                .map(|entry| entry.path.clone())
-        {
-            self.navigate(id, path, cx);
-        }
-    }
-
-    fn focused_media_list(&self, window: &Window) -> Option<TabId> {
+    pub(super) fn focused_media_list(&self, window: &Window) -> Option<TabId> {
         if !self.media.active
             || self.palette.is_some()
             || self.files.dialog_open()
@@ -997,7 +984,7 @@ impl ExplorerShell {
         }
     }
 
-    fn media_message(&mut self, message: String, cx: &mut Context<Self>) {
+    pub(super) fn media_message(&mut self, message: String, cx: &mut Context<Self>) {
         if !self.media.active
             && let Some(id) = self.tabs.active_id()
         {

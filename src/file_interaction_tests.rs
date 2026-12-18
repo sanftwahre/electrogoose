@@ -113,6 +113,23 @@ fn click(cx: &mut VisualTestContext, selector: &'static str, modifiers: Modifier
     cx.simulate_click(position, modifiers);
 }
 
+fn double_click(cx: &mut VisualTestContext, selector: &'static str, modifiers: Modifiers) {
+    let position = center(cx, selector);
+    cx.simulate_event(MouseDownEvent {
+        position,
+        modifiers,
+        button: MouseButton::Left,
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        position,
+        modifiers,
+        button: MouseButton::Left,
+        click_count: 2,
+    });
+}
+
 fn start_drag(cx: &mut VisualTestContext, from: &'static str) {
     let start = center(cx, from);
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
@@ -568,6 +585,55 @@ fn workspace_plus_offers_local_and_ssh_in_the_clicked_group(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn file_activation_uses_the_focused_selection_and_reports_launch_failures(cx: &mut TestAppContext) {
+    let runtime = Runtime::new().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a file.txt");
+    let other = dir.path().join("b.txt");
+    fs::write(&file, "initial").unwrap();
+    fs::write(&other, "other").unwrap();
+    let (view, cx, left, right) = open_workspaces(cx, &runtime, dir.path(), dir.path(), true);
+
+    // Keep the listed versions stale so neither gesture launches a real application.
+    fs::write(&file, "changed after listing").unwrap();
+    fs::remove_file(&other).unwrap();
+    click(cx, "entry-1-0", Modifiers::none());
+    double_click(cx, "entry-1-1", Modifiers::secondary_key());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.cx.read(|cx| {
+        let shell = view.read(cx);
+        assert_eq!(shell.tabs.get(left).unwrap().explorer.selection_count(), 2);
+        assert!(shell.files.status(left).is_none());
+    });
+
+    click(cx, "entry-1-0", Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    wait_for(cx, &view, |shell| {
+        shell
+            .files
+            .status(left)
+            .is_some_and(|s| s.contains("a file.txt") && s.contains("changed"))
+    });
+
+    cx.update(|_, cx| view.update(cx, |shell, cx| shell.change_view(right, Command::Icons, cx)));
+    double_click(cx, "entry-2-1", Modifiers::none());
+    wait_for(cx, &view, |shell| {
+        shell
+            .files
+            .status(right)
+            .is_some_and(|s| s.contains("Could not open") && s.contains("b.txt"))
+    });
+    cx.cx.read(|cx| {
+        let shell = view.read(cx);
+        assert_eq!(shell.tabs.active_id(), Some(right));
+        assert!(shell.tabs.get(left).unwrap().explorer.is_selected(&file));
+        assert!(shell.tabs.get(right).unwrap().explorer.is_selected(&other));
+        assert_eq!(shell.tabs.get(right).unwrap().explorer.path, dir.path());
+    });
+}
+
+#[gpui::test]
 fn mouse_navigation_buttons_follow_active_workspace_history(cx: &mut TestAppContext) {
     let runtime = Runtime::new().unwrap();
     let fixture = tempfile::tempdir().unwrap();
@@ -578,21 +644,8 @@ fn mouse_navigation_buttons_follow_active_workspace_history(cx: &mut TestAppCont
     fs::create_dir(&second).unwrap();
     let (view, cx, first_id, second_id) = open_workspaces(cx, &runtime, &first, &second, true);
 
-    let position = center(cx, "entry-1-0");
     let modifiers = Modifiers::none();
-    cx.simulate_event(MouseDownEvent {
-        position,
-        modifiers,
-        button: MouseButton::Left,
-        click_count: 2,
-        first_mouse: false,
-    });
-    cx.simulate_event(gpui::MouseUpEvent {
-        position,
-        modifiers,
-        button: MouseButton::Left,
-        click_count: 2,
-    });
+    double_click(cx, "entry-1-0", modifiers);
     let at = |shell: &ExplorerShell, path: &Path| {
         let explorer = &shell.tabs.get(first_id).unwrap().explorer;
         explorer.path == path && matches!(explorer.listing, Listing::Ready { .. })

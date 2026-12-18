@@ -14,6 +14,7 @@ mod media_mode;
 mod media_preview;
 mod modal;
 mod name_input;
+mod open;
 mod operations;
 mod remote_ui;
 mod resize;
@@ -730,14 +731,16 @@ impl ExplorerShell {
             } else if let Some(row) = self.choices(palette).get(palette.search.selected_index()) {
                 self.choose(row.action.clone(), window, cx);
             }
-        } else if self.media.active() {
-            self.media_open_selected_folder(window, cx);
-        } else if self.ux.look.is_none()
-            && self.browse_ready(window, cx)
-            && let Some(id) = self.tabs.active_id()
-            && !self.reveal_nested_match(id, window, cx)
-        {
-            self.open_selected_folder(id, cx);
+        } else if self.ux.look.is_none() && self.browse_ready(window, cx) {
+            if self.media.active() {
+                if let Some(id) = self.focused_media_list(window) {
+                    self.open_selected_item(id, cx);
+                }
+            } else if let Some(id) = self.tabs.active_id()
+                && !self.reveal_nested_match(id, window, cx)
+            {
+                self.open_selected_item(id, cx);
+            }
         }
     }
     fn next_command(&mut self, _: &NextCommand, window: &mut Window, cx: &mut Context<Self>) {
@@ -1714,11 +1717,15 @@ fn render_file_entry(
             } else {
                 SelectionMode::Replace
             };
-            if event.click_count() >= 2 && is_dir && !modifiers.modified() {
-                this.navigate(id, path.clone(), cx);
-            } else if let Some(tab) = this.tabs.get_mut(id) {
+            if let Some(tab) = this.tabs.get_mut(id) {
                 this.ux.clear_file_cursor(id);
                 tab.explorer.select(&path, mode);
+                if event.click_count() == 2
+                    && !modifiers.modified()
+                    && tab.explorer.is_selected(&path)
+                {
+                    this.open_selected_item(id, cx);
+                }
                 this.sync_media_preview(cx);
                 cx.notify();
             }
