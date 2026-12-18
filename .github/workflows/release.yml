@@ -48,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      dmg_sha256: ${{ steps.verify.outputs.dmg_sha256 }}
     steps:
       - uses: actions/download-artifact@v7
         with:
@@ -56,8 +58,15 @@ jobs:
           path: dist
 
       - name: Verify macOS and Linux release assets
+        id: verify
         working-directory: dist
-        run: sha256sum --strict --check SHA256SUMS SHA256SUMS-linux-x86_64 SHA256SUMS-linux-aarch64
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          sha256sum --strict --check SHA256SUMS SHA256SUMS-linux-x86_64 SHA256SUMS-linux-aarch64
+          digest=$(sha256sum "elgo-$VERSION-macos-arm64.dmg")
+          grep -Fxq "$digest" SHA256SUMS
+          echo "dmg_sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v6
         with:
@@ -85,3 +94,35 @@ jobs:
             dist/*.dmg dist/*.deb dist/*.rpm dist/*-nixos-*.tar.gz \
             dist/SHA256SUMS dist/SHA256SUMS-linux-x86_64 dist/SHA256SUMS-linux-aarch64 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    concurrency: elgo-homebrew-tap
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check out the Homebrew tap
+        uses: actions/checkout@v6
+        with:
+          repository: sanftwahre/homebrew-tap
+          ref: main
+          path: tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+
+      - name: Update the Elgo cask
+        working-directory: tap
+        env:
+          DMG_SHA256: ${{ needs.publish.outputs.dmg_sha256 }}
+        run: |
+          python3 ../.github/scripts/update_cask.py "$GITHUB_REF_NAME" "$DMG_SHA256"
+          if git diff --quiet -- Casks/elgo.rb; then
+            echo "The tap already has this release or a newer one."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update Elgo to $GITHUB_REF_NAME" -- Casks/elgo.rb
+          git push origin HEAD:main

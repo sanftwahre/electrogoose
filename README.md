@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="#run-on-macos">Quick start</a> ·
+  <a href="#install-with-homebrew">Homebrew</a> ·
   <a href="https://github.com/sanftwahre/electrogoose/wiki">Wiki</a> ·
   <a href="docs/guides/usage.md">User guide</a> ·
   <a href="docs/features/shortcuts/README.md">Keyboard shortcuts</a> ·
@@ -56,14 +57,31 @@ Pause or retry individual transfers without overwriting existing files.
 
 ## Run on macOS
 
-elgo is in early development with Rust and GPUI. Install stable Rust,
-Xcode, and the Metal toolchain, then run these commands.
+### Install with Homebrew
+
+On an Apple Silicon Mac, install Elgo from the
+[Sanftwahre Homebrew tap](https://github.com/sanftwahre/homebrew-tap).
+
+```sh
+brew install --cask sanftwahre/tap/elgo
+```
+
+Open Elgo from Applications. macOS Gatekeeper may block the first launch
+because Apple hasn't notarized the current build.
+
+To upgrade, run `brew update` followed by `brew upgrade --cask elgo`.
+
+### Build from source
+
+Install stable Rust, Xcode, and the Metal toolchain, then run these commands.
 
 ```sh
 git clone https://github.com/sanftwahre/electrogoose.git
 cd electrogoose
 cargo run --locked
 ```
+
+### First steps
 
 Try **⌥⌘→** to open a second pane, then **⌘K** to connect to a server.
 Press **⌘⇧P** to find commands, open workspaces, and saved connections.

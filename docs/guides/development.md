@@ -245,6 +245,20 @@ run `shasum -a 256 -c SHA256SUMS`. On Linux, run
 `sha256sum --check --ignore-missing "SHA256SUMS-linux-$(uname -m)"`
 and check that your package is listed as `OK`.
 
+### Homebrew tap
+
+After GitHub publishes a release, the `homebrew` job updates
+[`Casks/elgo.rb`](https://github.com/sanftwahre/homebrew-tap/blob/main/Casks/elgo.rb)
+on the tap's `main` branch. It uses the release tag and the verified Apple
+Silicon DMG checksum. Older versions and identical retries leave the tap
+unchanged. A different checksum or tag for an existing version fails the job.
+
+The `HOMEBREW_TAP_DEPLOY_KEY` Actions secret in `sanftwahre/electrogoose`
+holds the private key for a write-enabled deploy key on
+`sanftwahre/homebrew-tap`. If the update fails, check the job log and the
+published DMG before retrying. Use **Re-run failed jobs** on the release run
+to retry the tap update without republishing the release.
+
 ## Application icons
 
 The macOS bundle and development window use the same multi-resolution ICNS.

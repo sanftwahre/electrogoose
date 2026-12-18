@@ -52,6 +52,7 @@ jobs:
         run: |
           bash .github/scripts/test-release.sh
           bash .github/scripts/test-release-version.sh
+          python3 -B .github/scripts/test_update_cask.py
 
       - name: Set up Rust and Metal
         run: |
