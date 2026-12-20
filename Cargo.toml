@@ -1,6 +1,6 @@
 [package]
 name = "elgo"
-version = "0.5.6"
+version = "0.5.7"
 authors = ["Aldi Alimuçaj"]
 license = "MIT"
 edition = "2024"
