@@ -566,7 +566,10 @@ impl ExplorerShell {
         let handle = self.runtime.spawn(async move {
             tokio::time::timeout(
                 Duration::from_secs(30),
-                session.sftp().create_dir(path.as_bytes().to_vec()),
+                electro_goose::remote::sftp_transfer::create_remote_folder(
+                    &session,
+                    path.as_bytes().to_vec(),
+                ),
             )
             .await
             .map_err(|_| "Folder creation timed out; check the destination".to_owned())?

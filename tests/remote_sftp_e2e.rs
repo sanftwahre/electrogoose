@@ -8,7 +8,7 @@ use electro_goose::{
     remote::{
         sftp_transfer::{
             DownloadStatus, FolderUploadIssue, TransferControl, UploadRequest, UploadStatus,
-            download_directory, download_file, upload_directory, upload_file,
+            create_remote_folder, download_directory, download_file, upload_directory, upload_file,
         },
         transport::VerifiedConnection,
     },
@@ -277,6 +277,18 @@ fn ssh_server_browse_and_file_transfer() {
         drop(readers);
         assert!(uploaded.incomplete.is_none(), "{uploaded:?}");
         assert_eq!(uploaded.copied_files, 10);
+        let standalone = format!("/upload/{unique}-standalone").into_bytes();
+        create_remote_folder(&session, standalone.clone()).await.unwrap();
+        for (path, mode) in [
+            (remote_file.clone(), 0o644),
+            (remote_folder.clone(), 0o755),
+            ([remote_folder.as_slice(), b"/nested"].concat(), 0o755),
+            ([remote_folder.as_slice(), b"/nested/item.txt"].concat(), 0o644),
+            (standalone, 0o755),
+        ] {
+            let attrs = session.sftp().metadata(path.clone()).await.unwrap();
+            assert_eq!(attrs.permissions.unwrap() & 0o777, mode, "{path:?}");
+        }
         let duplicate = upload_directory(
             &session,
             request.clone(),

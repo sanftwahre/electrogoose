@@ -63,10 +63,12 @@ available.
    to directory descriptors without following links. Check open identity
    against captured identity and recheck the remote path before writing.
 2. Create a random exclusive staging directory (mode `0700`) in the captured
-   destination. Create private files with SFTP `WRITE | CREAT | EXCL`. Stream
+   destination. Create files inside it with SFTP `WRITE | CREAT | EXCL`. Stream
    bounded writes and count acknowledged bytes. Check source metadata, byte
    count and staged size. Preserve regular-file modification times where
-   supported. Use conservative permissions. Ownership, ACLs, extended
+   supported. Request `0644` for new files and `0755` for uploaded folders
+   and New Folder. The server umask can restrict these permissions. Saved
+   edits retain the original mode. Ownership, ACLs, extended
    attributes and special bits fall outside the contract.
 3. Request `fsync@openssh.com` on the open file when supported. Await sync
    and successful close. Recheck destination and cancellation.

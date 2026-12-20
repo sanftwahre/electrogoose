@@ -450,7 +450,11 @@ async fn upload_file_on(
         return Ok(failure(error.to_string()));
     }
     let attributes = FileAttributes {
-        permissions: Some(0o600),
+        // The private staging directory protects the file until publication.
+        permissions: Some(match publication {
+            Publication::New { .. } => 0o644,
+            Publication::Edit { .. } => 0o600,
+        }),
         ..Default::default()
     };
     let handle = match rpc(sftp.open(
@@ -1343,6 +1347,22 @@ fn list_local_directory(
     Ok(result)
 }
 
+fn folder_attributes() -> FileAttributes {
+    FileAttributes {
+        permissions: Some(0o755),
+        ..Default::default()
+    }
+}
+
+/// Create a standalone folder with the same mode as an uploaded directory.
+pub async fn create_remote_folder(session: &RemoteSession, path: Vec<u8>) -> io::Result<()> {
+    let (sftp, _) = session.raw_sftp().await.map_err(io::Error::other)?;
+    sftp.mkdir(path, folder_attributes())
+        .await
+        .map_err(io::Error::other)?;
+    Ok(())
+}
+
 async fn make_remote_directory(
     sftp: &RawSftpSession,
     request: &UploadRequest,
@@ -1376,18 +1396,9 @@ async fn make_remote_directory(
         phase: String::new(),
     };
     record(&journal, &state, "creating_directory").await?;
-    let created = tokio::time::timeout(
-        TIMEOUT,
-        sftp.mkdir(
-            target.clone(),
-            FileAttributes {
-                permissions: Some(0o700),
-                ..Default::default()
-            },
-        ),
-    )
-    .await
-    .unwrap_or(Err(russh_sftp::client::error::Error::Timeout));
+    let created = tokio::time::timeout(TIMEOUT, sftp.mkdir(target.clone(), folder_attributes()))
+        .await
+        .unwrap_or(Err(russh_sftp::client::error::Error::Timeout));
     if let Err(error) = created {
         // OpenSSH reports a name collision as a generic SFTP v3 failure.
         // Inspect only after a definite rejection. Never merge into that tree.
