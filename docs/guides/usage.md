@@ -113,13 +113,14 @@ Try these requests in a local folder.
 - “Delete only files created or modified between 2026-10-01 and 2026-10-31.”
 
 For a follow-up, try “List all MKV files” and then “Rename them to
-Episode_{nnn}{ext}”. Keep both requests in the same workspace. Changes to
+Episode_001.mkv, Episode_002.mkv and so on”. Keep both requests in the same workspace. Changes to
 previous results require a complete list of up to 200 files. If the matching
 files change, list them again. For larger batches, specify the filter directly.
 
 The assistant can inspect each scan’s numeric results, choose another tool,
-or retry after an error. Review each proposed scan. A request stops after
-eight model calls or three errors. If the provider stops responding, the last
+or retry after an error. Review each proposed scan. Planning stops after
+eight model calls or three errors. Approved renames use one additional
+model call per group of up to 12 filenames. If the provider stops responding, the last
 successful scan is shown as a partial result. Follow-ups can use the last
 result in this workspace. Refinements scan the current files again.
 
@@ -136,9 +137,12 @@ and ignore ASCII case. Files without an extension have their own group.
 Try “Which of those takes the most space?” after listing types. To change
 files after an analysis, list the intended files directly first.
 
-Review the proposed filters and steps before **Approve scan**. For changes, review
-the names and destinations, then choose **Rename files**, **Move to Trash**
-or **Reject**. **Auto-accept** skips routine reviews for this conversation. A change
+Review the proposed filters and steps before **Approve scan**. For renames,
+check the list and choose **Share filenames** to send those names to the
+configured model. Review each proposed destination, then choose **Rename files**
+or **Reject**. **Auto-accept** skips routine reviews for this conversation.
+It always pauses for rename scans, filename sharing and rename confirmation.
+Direct deletions can run without confirmation when Auto-accept is on. A change
 proposed from an intermediate list always requires both reviews. It must
 use a complete list of up to 200 files and stops if those files change.
 Models can misinterpret requests, so leave it off when a mistake would matter.
@@ -154,10 +158,10 @@ modification time. Last month means the previous calendar month. Counts and
 sizes include all matches. Lists show up to 200 names. Only read operations
 can include subfolders. SFTP is unavailable in chat.
 
-Start a change with “Rename” or “Delete”. For renames, use a sample name or
-a pattern such as `Trip_{nnn}{ext}`. Numbers follow filename order.
-`{n}`, `{nn}` and `{nnn}` start at 1, 01 and 001. `{stem}` omits the
-extension, `{ext}` includes the dot and `{date}` uses the modification date.
+Start a change with “Rename” or “Delete”. Describe the result you want,
+such as “Rename each file to remove the resolution in parentheses”.
+The model supplies complete filenames, so check spelling, numbering and
+extensions in the preview. If a file changed after the scan, scan again.
 Narrow batches to at most 1,000 matching files. Conflicting names are
 never overwritten. Deletion uses macOS Trash and is unavailable elsewhere.
 
@@ -230,8 +234,8 @@ must return the requested JSON. The provider receives your message, tool
 parameters, and the previous read’s parameters, including names you typed.
 After approved read scans it also receives file counts, byte totals, duplicate
 savings, and counts and sizes for up to 20 unnamed rows per result. It can
-request a group by row number. Scanned names, paths, file contents, hashes
-and change previews stay on your device.
+request a group by row number. Only **Share filenames** sends scanned
+filenames to the model. Folder paths, file contents and hashes stay local.
 
 Open **Keyboard shortcuts** at the top of Settings to search, reassign, clear
 or reset a binding. **Option + Command + K** on Mac or **Ctrl + Shift + K**

@@ -147,7 +147,7 @@ impl Providers {
         } else {
             "Use a loopback server such as LM Studio. Muse Glimmer uses text completions. Other models use chat completions. Set ELGO_LOCAL_API_KEY if required."
         };
-        let privacy = "The provider receives your message, request parameters, counts and byte totals. Scanned names, paths, file contents and hashes stay on this device.";
+        let privacy = "The provider receives your message, request parameters, counts and byte totals. Renames share scanned filenames only with your approval. Scanned paths, contents and hashes stay on this device.";
         modal::form_fields("providers-body")
             .pt_3()
             .child(tabs)

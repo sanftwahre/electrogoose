@@ -4,6 +4,7 @@ mod context;
 mod duplicates;
 pub use agent::Turn;
 mod model;
+mod rename;
 mod scan;
 #[cfg(test)]
 mod tests;
@@ -45,16 +46,6 @@ enum Period {
     Yesterday,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum Style {
-    SnakeCase,
-    #[serde(rename = "kebab-case")]
-    KebabCase,
-    Lowercase,
-    Uppercase,
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -74,8 +65,8 @@ pub struct Request {
     period: Option<Period>,
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
-    template: Option<String>,
-    style: Option<Style>,
+    #[serde(skip)]
+    renames: Option<std::collections::HashMap<String, String>>,
     topic: Option<String>,
     #[serde(skip)]
     chained: bool,
@@ -128,13 +119,13 @@ impl Request {
                         "Choose Find Files and Folders in the command palette, or ask me to list files by name, extension or date."
                     }
                     Some("rename") => {
-                        "Select one file and press F2, or ask me to rename files with a pattern like Trip_{nnn}{ext}."
+                        "Select one file and press F2, or describe how you want files renamed in chat. Review the filenames before sharing them and confirm the proposed names."
                     }
                     Some("delete") => {
                         "Select files and choose Delete in the context menu. AI deletions use the macOS Trash."
                     }
                     _ => {
-                        "Ask about files in this local folder. I can count, list, group by extension or folder, rank by size or count, rename by pattern or move matches to Trash. Specify dates, an extension or the current selection."
+                        "Ask about files in this local folder. I can count, list, group by extension or folder, rank by size or count, rename files or move matches to Trash. Specify dates, an extension or the current selection."
                     }
                 }));
             }
@@ -149,12 +140,10 @@ impl Request {
         if self.selected && self.recursive {
             return Err("Choose either selected files or a recursive search.".into());
         }
-        if self.topic.is_some()
-            || (self.action != Action::Rename && (self.template.is_some() || self.style.is_some()))
-        {
+        if self.topic.is_some() {
             return Err("Please ask for one file operation at a time.".into());
         }
-        for value in [&self.name, &self.contains, &self.extension, &self.template]
+        for value in [&self.name, &self.contains, &self.extension]
             .into_iter()
             .flatten()
         {
@@ -201,9 +190,6 @@ impl Request {
         }
         if self.action == Action::Delete && !cfg!(target_os = "macos") {
             return Err("AI deletion requires macOS Trash support.".into());
-        }
-        if self.action == Action::Rename && self.template.is_none() && self.style.is_none() {
-            return Err("Give a rename pattern such as Trip_{nnn}{ext}.".into());
         }
         // Provider output cannot turn a question or a negated instruction into a write.
         let question = question.trim().to_lowercase();
@@ -271,7 +257,7 @@ impl Request {
     }
 
     pub fn requires_review(&self) -> bool {
-        self.chained
+        self.chained || self.action == Action::Rename
     }
 
     pub fn changes_files(&self) -> bool {
@@ -315,14 +301,10 @@ impl Request {
             ("extension", &self.extension),
             ("name includes", &self.contains),
             ("name", &self.name),
-            ("pattern", &self.template),
         ] {
             if let Some(item) = item {
                 parts.push(format!("{key} {item:?}"));
             }
-        }
-        if let Some(style) = self.style {
-            parts.push(format!("{style:?}"));
         }
         if self.from.is_some() || self.to.is_some() {
             let date = match self.date {

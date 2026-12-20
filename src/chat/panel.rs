@@ -7,6 +7,7 @@ impl Chat {
         workspace: &Tab,
         t: Theme,
         height: Pixels,
+        scrollbar: &FileScrollbarDrag,
         cx: &mut Context<ExplorerShell>,
     ) -> impl IntoElement {
         let tab = workspace.id();
@@ -66,7 +67,7 @@ impl Chat {
                 if let Some(chat) = shell.chats.get_mut(&tab) && matches!(chat.phase, Phase::Idle) {
                     chat.auto = !chat.auto;
                     let notice = if chat.auto {
-                        "Auto-accept is on for this chat. Scans share counts and byte totals with the provider. Direct actions run without confirmation. Changes from intermediate lists still require review."
+                        "Auto-accept is on for this chat. Scans share counts and byte totals with the provider. Direct deletions run without confirmation. Sharing filenames, renames and changes from intermediate lists still require review."
                     } else {
                         "Review each scan and file change before execution."
                     };
@@ -140,7 +141,8 @@ impl Chat {
             .flex_col()
             .overflow_y_scroll()
             .child(header)
-            .child(transcript.min_h(px(48.)));
+            .child(transcript.min_h(px(48.)))
+            .child(scrollbar.chat(tab, self.scroll.clone(), t));
         let actions = || {
             div()
                 .flex()
@@ -155,6 +157,7 @@ impl Chat {
                 .bg(t.background)
         };
         let decision = match &self.phase {
+            Phase::ShareNames(_) => Some(("Share filenames", false)),
             Phase::Review(_) => Some(("Approve scan", false)),
             Phase::Confirm(report) => {
                 if report.request.action == Action::Delete {

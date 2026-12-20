@@ -263,7 +263,13 @@ impl ResizeHandles {
             && let Some(tab) = shell.tabs.get(id)
         {
             panels.push(Panel::Chat);
-            body = body.child(chat.panel(tab, theme, height(Panel::Chat, 300.), cx));
+            body = body.child(chat.panel(
+                tab,
+                theme,
+                height(Panel::Chat, 300.),
+                &shell.scrollbar_drag,
+                cx,
+            ));
         }
         if panels.is_empty() {
             return body;

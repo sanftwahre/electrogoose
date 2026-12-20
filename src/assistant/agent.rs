@@ -1,5 +1,4 @@
-//! A turn pauses at each approval boundary. Only numeric observations and
-//! request arguments cross the provider boundary, never local labels or errors.
+//! Ordinary observations are anonymous. Only an approved rename sends basenames.
 use super::{
     Action, Config, Plan, Report, Request,
     tools::{Group, Tool},
@@ -37,8 +36,6 @@ enum Control {
     },
     Propose {
         source: usize,
-        template: Option<String>,
-        style: Option<super::Style>,
     },
     Refine {
         source: usize,
@@ -55,6 +52,7 @@ pub struct Turn {
     prior: Option<Request>,
     reads: Vec<Report>,
     events: Vec<Value>,
+    approved_names: Option<Request>,
     calls: usize,
     failures: usize,
 }
@@ -69,7 +67,10 @@ impl Turn {
     }
 
     pub fn uses_selection(&self) -> bool {
-        self.prior.as_ref().is_some_and(Request::uses_selection)
+        self.approved_names
+            .as_ref()
+            .is_some_and(Request::uses_selection)
+            || self.prior.as_ref().is_some_and(Request::uses_selection)
             || self.reads.iter().any(|r| r.request.uses_selection())
     }
 
@@ -126,11 +127,7 @@ impl Turn {
     pub(super) fn decode(&self, text: &str) -> Result<Plan, String> {
         let request = match serde_json::from_str::<Control>(text) {
             Ok(Control::Finish { results }) => return self.finish(&results),
-            Ok(Control::Propose {
-                source,
-                template,
-                style,
-            }) => {
+            Ok(Control::Propose { source }) => {
                 let action = Action::change_for(&self.question)
                     .ok_or("No explicit file change requested.")?;
                 if Request::references_previous(&self.question) {
@@ -144,8 +141,6 @@ impl Turn {
                     .ok_or("First list up to 200 files directly in this folder.")?;
                 let mut next = base.clone();
                 next.action = action;
-                next.template = template;
-                next.style = style;
                 next.observation = None;
                 next.chained = true;
                 next.in_context(&self.question, None)?
@@ -203,7 +198,17 @@ impl Turn {
         request.prepare(&self.question)
     }
 
+    pub fn approve_names(&mut self, request: Request) {
+        self.approved_names = Some(request);
+    }
+
     pub async fn next(&mut self, config: &Config) -> Result<Plan, String> {
+        if let Some(request) = self.approved_names.take() {
+            return request
+                .propose_names(config, &self.question)
+                .await
+                .map(Plan::Scan);
+        }
         let mut error = if self.failures >= 3 {
             "Too many failed tools."
         } else {

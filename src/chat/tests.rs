@@ -49,8 +49,11 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
     let endpoint = format!("http://{}/v1", server.local_addr().unwrap());
     let provider = runtime.spawn(async move {
         for (index, response) in [
-            r#"{"action":"rename","template":"Trip_{nnn}{ext}"}"#,
-            r#"{"action":"rename","template":"Trip_{nnn}{ext}"}"#,
+            r#"{"action":"rename"}"#,
+            r#"{"action":"rename"}"#,
+            r#"{"renames":[{"from":"private.jpg","to":"Trip_001.jpg"}]}"#,
+            r#"{"action":"rename"}"#,
+            r#"{"renames":[{"from":"private.jpg","to":"Trip_001.jpg"}]}"#,
             r#"{"action":"size","steps":[{"tool":"group_by","by":"extension"}]}"#,
             r#"{"action":"refine","source":1,"row":99,"output":"count"}"#,
             r#"{"action":"refine","source":1,"row":1,"output":"count"}"#,
@@ -77,15 +80,22 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
             let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(json["model"], "test-chat");
             let instructions = json["messages"][1]["content"].as_str().unwrap();
-            assert!(!json.to_string().contains("private.jpg"));
-            assert!(!json.to_string().contains("Trip_001.jpg") || index < 2);
-            if index >= 3 {
+            assert_eq!(
+                json.to_string().contains("private.jpg"),
+                matches!(index, 2 | 4)
+            );
+            if matches!(index, 2 | 4) {
+                assert!(instructions.contains(r#""filenames":["private.jpg"]"#));
+                assert!(!instructions.contains("fixture"));
+            }
+            assert!(!json.to_string().contains("Trip_001.jpg") || index < 5);
+            if index >= 6 {
                 assert!(instructions.contains(r#""rows":[[1,7]]"#));
             }
-            if index == 4 {
+            if index == 7 {
                 assert!(instructions.contains("Choose a visible group row"));
             }
-            if index == 5 {
+            if index == 8 {
                 assert!(instructions.contains(r#""id":2"#));
             }
             let reply =
@@ -112,12 +122,24 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
     click(cx, "ai-chat-2");
     cx.simulate_resize(size(px(460.), px(360.)));
     assert!(cx.debug_bounds("chat-input").unwrap().bottom() <= px(360.));
-    for approve in [false, true] {
+    for (share, approve) in [(false, false), (true, false), (true, true)] {
         cx.simulate_input("Rename files to Trip_001.jpg and so on");
         cx.simulate_keystrokes("enter");
         wait_for(cx, &view, |shell| {
             matches!(shell.chats[&right].phase, Phase::Review(_))
         });
+        click(cx, "chat-approve");
+        wait_for(cx, &view, |shell| {
+            matches!(shell.chats[&right].phase, Phase::ShareNames(_))
+        });
+        assert!(second.path().join("private.jpg").exists());
+        if !share {
+            click(cx, "chat-reject");
+            wait_for(cx, &view, |shell| {
+                matches!(shell.chats[&right].phase, Phase::Idle)
+            });
+            continue;
+        }
         click(cx, "chat-approve");
         wait_for(cx, &view, |shell| {
             matches!(shell.chats[&right].phase, Phase::Confirm(_))
@@ -234,6 +256,10 @@ fn muse_glimmer_chat_approves_fixture_rename(cx: &mut TestAppContext) {
         assert!(start.elapsed().as_secs() < 95);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    click(cx, "chat-approve");
+    wait_for(cx, &view, |shell| {
+        matches!(shell.chats[&id].phase, Phase::ShareNames(_))
+    });
     click(cx, "chat-approve");
     wait_for(cx, &view, |shell| {
         matches!(shell.chats[&id].phase, Phase::Confirm(_))
@@ -441,4 +467,43 @@ fn copy_messages_in_conversation_order_without_disturbing_the_draft(cx: &mut Tes
     assert_eq!(clipboard(cx), "Thanks");
     cx.simulate_keystrokes("cmd-a cmd-c");
     assert!(clipboard(cx).starts_with("Assistant: Hi!"));
+}
+
+#[gpui::test]
+fn chat_scrollbar_tracks_drag_keyboard_and_clear(cx: &mut TestAppContext) {
+    let runtime = build_runtime().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (view, cx, id, _) = open_workspaces(cx, &runtime, dir.path(), dir.path(), false);
+    click(cx, "ai-chat-1");
+    assert!(cx.debug_bounds("chat-scrollbar-1").is_none());
+    cx.update(|_, cx| {
+        view.update(cx, |shell, cx| {
+            let chat = shell.chats.get_mut(&id).unwrap();
+            for i in 0..40 {
+                chat.say("You", format!("Message {i}"));
+            }
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    let track = cx.debug_bounds("chat-scrollbar-1").unwrap();
+    let thumb = cx.debug_bounds("chat-scrollbar-thumb-1").unwrap();
+    assert!((thumb.bottom() - track.bottom()).abs() <= px(1.));
+    let top = gpui::point(track.center().x, track.top());
+    cx.simulate_mouse_down(thumb.center(), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(top, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(top, MouseButton::Left, Modifiers::none());
+    assert_eq!(
+        cx.debug_bounds("chat-scrollbar-thumb-1").unwrap().top(),
+        track.top()
+    );
+    cx.simulate_keystrokes("pagedown");
+    assert!(cx.debug_bounds("chat-scrollbar-thumb-1").unwrap().top() > track.top());
+    click(cx, "chat-clear");
+    // GPUI retains old debug bounds, so check the current scroll range after clearing.
+    cx.update(|_, cx| {
+        let chat = &view.read(cx).chats[&id];
+        assert!(chat.messages.is_empty());
+        assert_eq!(chat.scroll.max_offset().height, px(0.));
+    });
 }

@@ -35,7 +35,15 @@ async fn muse_glimmer_smoke() {
         if action == Action::Rename {
             let temp = tempfile::tempdir().unwrap();
             fs::write(temp.path().join("sample.jpg"), "fixture").unwrap();
-            let preview = result.scan(&folder(temp.path())).unwrap();
+            let scope = folder(temp.path());
+            let scan = result.scan(&scope).unwrap();
+            let preview = scan
+                .request
+                .propose_names(&Config::default(), question)
+                .await
+                .unwrap()
+                .scan(&scope)
+                .unwrap();
             assert!(preview.summary.contains("Holiday_001.jpg"));
         }
         result.prepare(question).unwrap();
@@ -148,23 +156,21 @@ fn trash_preview_matches_either_timestamp_and_never_includes_directories() {
 fn refuses_invalid_or_unrequested_operations() {
     for invalid in [
         r#"{"action":"shell"}"#,
+        r#"{"action":"rename","template":"Trip_{nnn}{ext}"}"#,
+        r#"{"action":"rename","renames":[{"from":"x","to":"y"}]}"#,
         r#"{"action":"rename","path":"/tmp"}"#,
         r#"{"action":"count","from":"2025-02-30"}"#,
     ] {
         assert!(serde_json::from_str::<Request>(invalid).is_err());
     }
     for (json, question) in [
-        (r#"{"action":"rename","template":"../abc"}"#, "rename"),
-        (r#"{"action":"rename","template":"x"}"#, "count files"),
+        (r#"{"action":"rename"}"#, "count files"),
+        (r#"{"action":"rename"}"#, "How do I rename files?"),
         (
-            r#"{"action":"rename","template":"x"}"#,
-            "How do I rename files?",
-        ),
-        (
-            r#"{"action":"rename","template":"x","from":"2026-10-02","to":"2026-10-13"}"#,
+            r#"{"action":"rename","from":"2026-10-02","to":"2026-10-13"}"#,
             "Rename files between 2026-10-01 and 2026-10-13",
         ),
-        (r#"{"action":"rename","template":"x"}"#, "rename selected"),
+        (r#"{"action":"rename"}"#, "rename selected"),
         (
             r#"{"action":"delete","extension":"tmp"}"#,
             "do not delete tmp files",
@@ -190,12 +196,22 @@ async fn rename_preserves_extensions_and_checks_each_approved_identity_in_queue(
     fs::write(path.join("b.jpg"), "b").unwrap();
     fs::write(path.join("a.jpg"), "a").unwrap();
     let scope = folder(path);
-    let plan = request(r#"{"action":"rename","template":"Trip_{nnn}{ext}","extension":"jpg"}"#);
-    assert!(
-        request(r#"{"action":"rename","template":"conflict"}"#)
-            .scan(&scope)
-            .is_err()
+    let mut plan = request(r#"{"action":"rename","extension":"jpg"}"#)
+        .scan(&scope)
+        .unwrap()
+        .request;
+    plan.renames = Some(
+        [
+            ("a.jpg".into(), "Trip_001.jpg".into()),
+            ("b.jpg".into(), "Trip_001.jpg".into()),
+        ]
+        .into(),
     );
+    assert!(plan.scan(&scope).is_err());
+    plan.renames
+        .as_mut()
+        .unwrap()
+        .insert("b.jpg".into(), "Trip_002.jpg".into());
     let preview = plan.scan(&scope).unwrap();
     assert_eq!(preview.changes.len(), 2);
     assert!(preview.summary.contains("\"a.jpg\" → \"Trip_001.jpg\""));
@@ -263,7 +279,15 @@ async fn muse_glimmer_mkv_followup() {
         panic!()
     };
     assert_eq!(change.action, Action::Rename);
-    let preview = change.scan(&scope).unwrap();
+    let preview = change
+        .scan(&scope)
+        .unwrap()
+        .request
+        .propose_names(&config, question)
+        .await
+        .unwrap()
+        .scan(&scope)
+        .unwrap();
     assert_eq!(preview.changes.len(), 2);
     assert!(
         preview.summary.contains("Episode_001.mkv") && preview.summary.contains("Episode_002.mkv"),
@@ -287,13 +311,13 @@ fn followup_changes_require_the_complete_unchanged_list() {
             .contains("private")
     );
     let question = "Rename them to Episode_{nnn}{ext}";
-    let change = request(r#"{"action":"rename","template":"Episode_{nnn}{ext}"}"#);
+    let change = request(r#"{"action":"rename"}"#);
     for prior in [None, Some(&list)] {
         assert!(change.clone().in_context(question, prior).is_err());
     }
     for output in [
-        r#"{"action":"rename","extension":"jpg","template":"Episode_{nnn}{ext}"}"#,
-        r#"{"action":"rename","recursive":true,"template":"Episode_{nnn}{ext}"}"#,
+        r#"{"action":"rename","extension":"jpg"}"#,
+        r#"{"action":"rename","recursive":true}"#,
         r#"{"action":"delete"}"#,
     ] {
         assert!(
@@ -311,6 +335,16 @@ fn followup_changes_require_the_complete_unchanged_list() {
         panic!()
     };
     let preview = rename.scan(&scope).unwrap();
+    assert!(preview.changes.is_empty() && preview.request.has_names_to_share());
+    let mut approved = preview.request;
+    approved.renames = Some(
+        [
+            ("b.mkv".into(), "Episode_001.mkv".into()),
+            ("private.MKV".into(), "Episode_002.MKV".into()),
+        ]
+        .into(),
+    );
+    let preview = approved.scan(&scope).unwrap();
     assert_eq!(preview.changes.len(), 2);
     assert!(!preview.summary.contains("untouched"));
     fs::write(root.path().join("new.mkv"), "added").unwrap();
@@ -331,14 +365,11 @@ fn provider_cannot_invent_extensions_or_drop_a_rename_filter() {
     for (output, question) in [
         (r#"{"action":"list","extension":"jpg"}"#, "List MKV files"),
         (
-            r#"{"action":"rename","extension":"jpg","template":"x"}"#,
+            r#"{"action":"rename","extension":"jpg"}"#,
             "Rename MKV files to x.jpg",
         ),
-        (
-            r#"{"action":"rename","template":"x"}"#,
-            "Rename MKV files to x",
-        ),
-        (r#"{"action":"rename","template":"x"}"#, "List MKV files"),
+        (r#"{"action":"rename"}"#, "Rename MKV files to x"),
+        (r#"{"action":"rename"}"#, "List MKV files"),
     ] {
         assert!(request(output).in_context(question, None).is_err());
     }
@@ -405,7 +436,7 @@ fn tools_consume_previous_results_across_pages() {
         "2 file types · showing 1\n.txt · 205 files · 410 bytes"
     );
     assert!(
-        request(r#"{"action":"rename","template":"new{n}"}"#)
+        request(r#"{"action":"rename"}"#)
             .in_context("rename them to new", Some(&report.request))
             .is_err()
     );
@@ -433,7 +464,7 @@ fn tools_consume_previous_results_across_pages() {
 #[test]
 fn invalid_chains_fail_before_approval() {
     for json in [
-        r#"{"action":"rename","template":"x","steps":[{"tool":"top","by":"bytes","limit":1}]}"#,
+        r#"{"action":"rename","steps":[{"tool":"top","by":"bytes","limit":1}]}"#,
         r#"{"action":"list","steps":[{"tool":"top","by":"count","limit":1}]}"#,
         r#"{"action":"list","steps":[{"tool":"top","by":"bytes","limit":201}]}"#,
         r#"{"action":"list","steps":[{"tool":"top","by":"bytes","limit":3},{"tool":"group_by","by":"folder"}]}"#,
@@ -541,7 +572,7 @@ fn chained_change_requires_explicit_intent_and_unchanged_complete_list() {
     let list = request(
         r#"{"action":"list","media":"video","steps":[{"tool":"filter_size","min_bytes":3}]}"#,
     );
-    let propose = r#"{"action":"propose","source":1,"template":"clip_{n}{ext}"}"#;
+    let propose = r#"{"action":"propose","source":1}"#;
     let mut read = Turn::new("Show videos".into(), None);
     read.observe(list.scan(&scope).unwrap());
     assert!(read.decode(propose).is_err());
@@ -553,6 +584,10 @@ fn chained_change_requires_explicit_intent_and_unchanged_complete_list() {
     };
     assert!(preview.requires_review());
     let report = preview.scan(&scope).unwrap();
+    assert!(report.request.has_names_to_share());
+    let mut named = report.request;
+    named.renames = Some([("a.mp4".into(), "clip_1.mp4".into())].into());
+    let report = named.scan(&scope).unwrap();
     assert_eq!(report.changes.len(), 1);
     assert!(report.summary.contains("a.mp4") && !report.summary.contains("b.mp4"));
     fs::write(root.path().join("b.mp4"), "changed").unwrap();

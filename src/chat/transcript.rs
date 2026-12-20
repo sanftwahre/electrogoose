@@ -130,7 +130,7 @@ impl Chat {
             .overflow_y_scroll()
             .flex_1()
             .px_3()
-            .py_1()
+            .when(!self.messages.is_empty(), |el| el.py_1())
             .children(self.messages.iter().enumerate().map(|(i, (author, body))| {
                 let mine = *author == "You";
                 let folder = *author == "Folder";

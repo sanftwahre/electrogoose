@@ -1,4 +1,4 @@
-//! Providers translate a question to a typed plan. Only bounded numeric observations are shared.
+//! Planning uses numeric observations. Naming uses separately approved basenames.
 use super::{Action, Request};
 use chrono::Local;
 use reqwest::{Client, Url};
@@ -87,14 +87,15 @@ impl Config {
         let change = Action::change_for(question);
         match change {
             Some(Action::Rename) if !events.is_empty() => instructions.push_str(r#", propose.
-To preview the requested rename on a complete nonrecursive list from this turn use {"action":"propose","source":1,"template":"Trip_{nnn}{ext}"}. Use the user's pattern with {stem}, {ext}, {n}, {nn}, {nnn}, {date}. Keep {ext} unless explicitly asked. Never change the filters."#),
+For a complete nonrecursive list use {"action":"propose","source":1}. The app will ask for filenames separately."#),
             Some(Action::Delete) if !events.is_empty() => instructions.push_str(r#", propose.
 To preview the requested Trash move on a complete nonrecursive list from this turn use {"action":"propose","source":1}. Never change the filters."#),
             Some(Action::Rename) => instructions.push_str(r#", rename.
-For complex requests first produce a complete list. You may then propose the requested change on that list.
-For rename use "template" with literal text and tokens {stem} (no extension), {ext} (including dot), {n}, {nn}, {nnn}, {date} (modified YYYY-MM-DD). Preserve the extension unless explicitly asked. Optional "style":"snake_case", "kebab-case", "lowercase", "uppercase" applies to stem.
-User: Rename all files to Trip_001, Trip_002 etc.
-JSON: {"action":"rename","template":"Trip_{nnn}{ext}"}"#),
+Choose only the source filters. The app asks you for the new filenames separately after approval. Never include destination arguments or filter on a destination extension. For media or size filters first list the files.
+User: Rename each file to remove the part in brackets
+JSON: {"action":"rename"}
+User: Rename selected files to Trip_001, Trip_002 etc.
+JSON: {"action":"rename","selected":true}"#),
             Some(Action::Delete) => instructions.push_str(r#", delete.
 For complex requests first produce a complete list. You may then propose the requested change on that list.
 User: Delete only files created or modified between 2025-02-01 and 2025-02-14
@@ -130,7 +131,17 @@ JSON: {"action":"refuse"}"#),
                 json!(events)
             )
         };
-        let mut body = json!({"model":self.model(),"max_tokens":256,"temperature":0});
+        self.completion_body(&instructions, question, &continuation, 256)
+    }
+
+    pub(super) fn completion_body(
+        &self,
+        instructions: &str,
+        question: &str,
+        continuation: &str,
+        tokens: usize,
+    ) -> Value {
+        let mut body = json!({"model":self.model(),"max_tokens":tokens,"temperature":0});
         if self.raw() {
             // The LM Studio Muse template can fail in its Jinja parser before inference.
             body["prompt"] = json!(format!(
@@ -161,8 +172,11 @@ JSON: {"action":"refuse"}"#),
         previous: Option<&Request>,
         events: &[Value],
     ) -> Result<String, String> {
+        self.send_body(self.body(question, previous, events)).await
+    }
+
+    pub(super) async fn send_body(&self, body: Value) -> Result<String, String> {
         let endpoint = self.endpoint()?;
-        let body = self.body(question, previous, events);
         let client = Client::builder()
             .redirect_policy(reqwest::redirect::Policy::none())
             .no_proxy()

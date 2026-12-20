@@ -111,8 +111,7 @@ impl Request {
                 listed: self.changes_files().then(|| prior.listed.clone()).flatten(),
                 action: self.action,
                 steps: self.steps,
-                template: self.template,
-                style: self.style,
+                renames: None,
                 topic: self.topic,
                 ..prior.clone()
             };
@@ -133,7 +132,11 @@ impl Request {
                 && self.action == Action::Rename
                 && !matches!(
                     direct,
-                    "rename files" | "rename all files" | "rename all files in this folder"
+                    "rename files"
+                        | "rename each file"
+                        | "rename every file"
+                        | "rename all files"
+                        | "rename all files in this folder"
                 )
             {
                 return Err("The model omitted the file filter. Specify a file type or list the files first.".into());
@@ -149,17 +152,6 @@ impl Request {
         {
             return Err(
                 "The model proposed a file type you didn’t specify. Give the exact extension."
-                    .into(),
-            );
-        }
-        if self.action == Action::Rename
-            && let Some(template) = &self.template
-            && let Some((_, suffix)) = template.rsplit_once('.')
-            && suffix.chars().all(char::is_alphanumeric)
-            && !lower.contains(&format!(".{}", suffix.to_lowercase()))
-        {
-            return Err(
-                "The proposed destination extension wasn’t requested. Use {ext} to preserve it."
                     .into(),
             );
         }

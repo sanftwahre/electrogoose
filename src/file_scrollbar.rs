@@ -15,6 +15,7 @@ const MIN_THUMB_HEIGHT: Pixels = px(24.);
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScrollTarget {
     Files(TabId),
+    Chat(TabId),
     Connections,
     Operations,
     History,
@@ -24,6 +25,7 @@ impl ScrollTarget {
     fn selector(self, part: &str) -> String {
         match self {
             Self::Files(id) => format!("file-scrollbar{part}-{}", id.value()),
+            Self::Chat(id) => format!("chat-scrollbar{part}-{}", id.value()),
             Self::Connections => format!("connections-scrollbar{part}"),
             Self::History => format!("history-scrollbar{part}"),
             Self::Operations => format!("operations-scrollbar{part}"),
@@ -41,6 +43,10 @@ impl FileScrollbarDrag {
 
     pub(super) fn render(&self, id: TabId, scroll: ScrollHandle, theme: Theme) -> impl IntoElement {
         self.render_target(ScrollTarget::Files(id), scroll, theme)
+    }
+
+    pub(super) fn chat(&self, id: TabId, scroll: ScrollHandle, theme: Theme) -> impl IntoElement {
+        self.render_target(ScrollTarget::Chat(id), scroll, theme)
     }
 
     pub(super) fn connections(&self, scroll: ScrollHandle, theme: Theme) -> impl IntoElement {

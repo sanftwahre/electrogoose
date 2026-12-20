@@ -1,4 +1,4 @@
-use super::{Action, Date, Media, Request, Style, agent::Observation, duplicates};
+use super::{Action, Date, Media, Request, agent::Observation, duplicates};
 use crate::{
     file_operations::{ExpectedFile, FileMutation, is_hidden},
     media::{DirectoryIdentity, FileIdentity},
@@ -171,7 +171,7 @@ impl Request {
         }
         request.observation = Some(observation.into());
         files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        if self.listed.is_some() || self.action == Action::List {
+        if self.listed.is_some() || self.action == Action::List || self.needs_names() {
             let current: ListedFiles = files
                 .iter()
                 .map(|(path, meta)| (path.clone(), FileIdentity::from_metadata(meta)))
@@ -183,15 +183,23 @@ impl Request {
             {
                 return Err("The listed files changed. List them again before continuing.".into());
             }
-            request.listed =
-                (self.action == Action::List && count == current.len()).then(|| current.into());
+            request.listed = ((self.action == Action::List || self.needs_names())
+                && count == current.len())
+            .then(|| current.into());
         }
         let mut changes = Vec::new();
         let mut lines = Vec::new();
         let mut targets = HashSet::new();
-        for (index, (path, meta)) in files.into_iter().enumerate() {
+        for (path, meta) in files {
             let name = path.file_name().ok_or("Missing filename.")?;
             let mutation = match self.action {
+                Action::Rename if self.needs_names() => {
+                    let name = name
+                        .to_str()
+                        .ok_or("Cannot share a non-Unicode filename.")?;
+                    lines.push(format!("{name:?}"));
+                    continue;
+                }
                 Action::List => {
                     lines.push(format!(
                         "{:?}",
@@ -204,11 +212,15 @@ impl Request {
                     FileMutation::Trash { path }
                 }
                 Action::Rename => {
-                    let new = self.rename(&path, &meta, index + 1)?;
-                    if name == std::ffi::OsStr::new(&new) {
+                    let new = self
+                        .renames
+                        .as_ref()
+                        .and_then(|pairs| pairs.get(name.to_str()?))
+                        .ok_or("Missing filename in the proposed rename.")?;
+                    if name == std::ffi::OsStr::new(new) {
                         continue;
                     }
-                    let target = path.with_file_name(&new);
+                    let target = path.with_file_name(new);
                     if !targets.insert(new.to_lowercase())
                         || target.try_exists().map_err(|e| e.to_string())?
                         || target.is_symlink()
@@ -220,7 +232,7 @@ impl Request {
                     lines.push(format!("{name:?} → {new:?}"));
                     FileMutation::Rename {
                         source: path,
-                        name: new.into(),
+                        name: new.as_str().into(),
                     }
                 }
                 _ => return Err("Unsupported operation.".into()),
@@ -238,7 +250,7 @@ impl Request {
             if count == 1 { "" } else { "s" },
             if bytes == 1 { "" } else { "s" }
         );
-        if self.changes_files() {
+        if self.changes_files() && !self.needs_names() {
             summary.push_str(&format!(" · {} proposed changes", changes.len()));
         }
         if self.action == Action::List && count > lines.len() {
@@ -253,56 +265,5 @@ impl Request {
             summary,
             changes,
         })
-    }
-
-    fn rename(&self, path: &Path, meta: &fs::Metadata, n: usize) -> Result<String, String> {
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or("Cannot rename a non-Unicode filename.")?;
-        let ext = path
-            .extension()
-            .map(|s| {
-                s.to_str()
-                    .map(|s| format!(".{s}"))
-                    .ok_or("Cannot rename a non-Unicode extension.")
-            })
-            .transpose()?
-            .unwrap_or_default();
-        let stem = match self.style {
-            None => stem.to_owned(),
-            Some(Style::Uppercase) => stem.to_uppercase(),
-            Some(Style::Lowercase) => stem.to_lowercase(),
-            Some(style) => stem
-                .split(|c: char| !c.is_alphanumeric())
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(if style == Style::SnakeCase { "_" } else { "-" })
-                .to_lowercase(),
-        };
-        // Expand once so braces in a real filename are always literal.
-        let mut rest = self.template.as_deref().unwrap_or("{stem}{ext}");
-        let mut new = String::new();
-        while let Some((literal, token)) = rest.split_once('{') {
-            new.push_str(literal);
-            let (key, tail) = token.split_once('}').ok_or("Unclosed rename token.")?;
-            match key {
-                "stem" => new.push_str(&stem),
-                "ext" => new.push_str(&ext),
-                "n" | "nn" | "nnn" => new.push_str(&format!("{n:0width$}", width = key.len())),
-                "date" => new.push_str(&local_date(meta.modified())?.to_string()),
-                _ => return Err(format!("Unknown rename token {key:?}.")),
-            }
-            rest = tail;
-        }
-        new.push_str(rest);
-        if new.trim().is_empty()
-            || new.len() > 255
-            || new.contains(char::is_control)
-            || Path::new(&new).file_name() != Some(new.as_ref())
-        {
-            return Err(format!("Invalid destination filename {new:?}."));
-        }
-        Ok(new)
     }
 }

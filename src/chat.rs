@@ -17,6 +17,7 @@ enum Phase {
     Idle,
     Planning,
     Review(Request),
+    ShareNames(Request),
     Scanning,
     Confirm(Report),
     Running,
@@ -286,14 +287,18 @@ impl ExplorerShell {
                     }
                     Ok(Plan::Scan(request)) => {
                         chat.turn = Some(turn);
+                        let verifying = request.action == electro_goose::assistant::Action::Rename
+                            && !request.needs_names();
                         let mut description = request.description();
                         if !request.changes_files() {
                             description.push_str(
                                 " · share anonymous counts and byte totals with provider",
                             );
                         }
-                        chat.say("Proposed scan", description);
-                        let auto = chat.auto && !request.requires_review();
+                        if !verifying {
+                            chat.say("Proposed scan", description);
+                        }
+                        let auto = verifying || (chat.auto && !request.requires_review());
                         chat.phase = Phase::Review(request);
                         if auto {
                             shell.approve_chat(tab, cx);
@@ -312,7 +317,7 @@ impl ExplorerShell {
             return;
         };
         let request = match &chat.phase {
-            Phase::Review(request) => Some(request),
+            Phase::Review(request) | Phase::ShareNames(request) => Some(request),
             Phase::Confirm(report) => Some(&report.request),
             _ => return,
         };
@@ -335,6 +340,12 @@ impl ExplorerShell {
         }
         let session = chat.session;
         match std::mem::take(&mut chat.phase) {
+            Phase::ShareNames(request) => {
+                if let Some(turn) = &mut chat.turn {
+                    turn.approve_names(request);
+                    self.advance_chat(tab, cx);
+                }
+            }
             Phase::Review(request) => {
                 let Some(folder) = chat.folder.clone() else {
                     return;
@@ -369,6 +380,10 @@ impl ExplorerShell {
                         if !valid {
                             chat.turn = None;
                             chat.say("Cancelled", "The workspace changed. Send a new request.");
+                        } else if let Ok(report) = &result && report.request.has_names_to_share() {
+                            let provider = if chat.provider.remote { "remote" } else { "local" };
+                            chat.say("Review filenames", format!("Send these filenames to the {provider} model {} to propose new names? You’ll review the changes before renaming.\n{}", chat.provider.model(), report.summary));
+                            chat.phase = Phase::ShareNames(report.request.clone());
                         } else if change {
                             chat.turn = None;
                             match result {
