@@ -94,9 +94,10 @@ select the conversation. Press Enter to return to your draft.
 
 Each workspace has its own conversation. Click the sparkle again or press
 Escape in chat to hide it. Reopening restores the conversation, draft and
-pending approvals. **Close** ends the conversation and discards unapproved
-proposals. Approved changes continue in **Operations**. Check **Logs** for
-individual failures.
+pending approvals. When chat is idle, **Clear** removes messages and follow-up
+context while keeping your draft and Auto-accept setting. The **×** button
+ends the conversation and discards unapproved proposals. Approved changes
+continue in **Operations**. Check **Logs** for individual failures.
 
 Try these requests in a local folder.
 
@@ -174,7 +175,7 @@ Each workspace starts its own shell in the folder shown when you first open
 the panel. In a connected SSH workspace, the shell runs on the server over
 the existing connection. The server must allow an interactive terminal and
 provide `/bin/sh`. Reconnect a disconnected workspace before opening a terminal.
-Hiding the panel or browsing elsewhere keeps the shell running. Use **Close**
+Hiding the panel or browsing elsewhere keeps the shell running. Use **×**
 to end it, then reopen to start in the current folder. Closing the terminal
 keeps SSH browsing connected. Disconnecting or closing the workspace ends its shell.
 

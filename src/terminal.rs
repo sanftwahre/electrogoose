@@ -308,12 +308,8 @@ impl Terminal {
                         InputSender::Local(_) => "Terminal",
                     })
                     .child(
-                        div()
-                            .id("close")
-                            .cursor_pointer()
-                            .hover(move |el| el.text_color(theme.danger))
+                        activity::panel_close("close", "Close terminal and end session", theme)
                             .debug_selector(move || format!("close-terminal-{}", id.value()))
-                            .child("Close")
                             .on_click(cx.listener(move |shell, _, window, cx| {
                                 shell.terminals.remove(&id);
                                 shell.focus_workspace(id, window, cx);

@@ -179,7 +179,13 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
             .is_some_and(|chat| chat.open && chat.auto)
     }));
     let panel = cx.debug_bounds("chat-panel-2").unwrap();
-    for selector in ["chat-close", "chat-auto", "chat-send", "chat-input"] {
+    for selector in [
+        "chat-close",
+        "chat-auto",
+        "chat-clear",
+        "chat-send",
+        "chat-input",
+    ] {
         let bounds = cx.debug_bounds(selector).unwrap();
         assert!(
             bounds.left() >= panel.left()
@@ -188,6 +194,17 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
             "{selector} {bounds:?} outside {panel:?}"
         );
     }
+    cx.simulate_input("draft");
+    click(cx, "chat-clear");
+    cx.simulate_keystrokes("up");
+    cx.update(|window, cx| {
+        let chat = &view.read(cx).chats[&right];
+        assert!(chat.open && chat.auto);
+        assert!(chat.messages.is_empty() && chat.previous.is_none());
+        assert!(chat.selection.status().is_none());
+        assert!(chat.input.read(cx).focus.is_focused(window));
+        assert_eq!(chat.input.read(cx).text(), "draft");
+    });
     click(cx, "chat-close");
     assert!(cx.cx.read(|cx| view.read(cx).chats.is_empty()));
 }

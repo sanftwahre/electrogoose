@@ -76,11 +76,26 @@ impl Chat {
                 }
             })));
         }
+        if idle {
+            header = header.child(
+                modal::button("chat-clear", "Clear", t, false)
+                    .px_1()
+                    .h(px(26.))
+                    .text_size(px(12.))
+                    .on_click(cx.listener(move |shell, _, window, cx| {
+                        if let Some(chat) = shell.chats.get_mut(&tab)
+                            && matches!(chat.phase, Phase::Idle)
+                        {
+                            chat.messages.clear();
+                            chat.previous = None;
+                            chat.scroll = ScrollHandle::new();
+                            chat.resume_draft(window, cx);
+                        }
+                    })),
+            );
+        }
         header = header.child(
-            modal::button("chat-close", "Close", t, false)
-                .px_1()
-                .h(px(26.))
-                .text_size(px(12.))
+            activity::panel_close("chat-close", "Close AI chat and discard conversation", t)
                 .on_click(
                     cx.listener(move |shell, _, window, cx| shell.close_chat(tab, window, cx)),
                 ),

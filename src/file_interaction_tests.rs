@@ -1473,6 +1473,12 @@ fn operations_panel_resizes_around_its_center(cx: &mut TestAppContext) {
     assert_eq!(resized.top(), initial.top() - px(50.));
     cx.simulate_keystrokes("escape");
     cx.cx.read(|cx| assert!(!view.read(cx).operations.open()));
+    click(cx, "operations-1", Modifiers::none());
+    let close = center(cx, "close-operations");
+    cx.simulate_mouse_down(close, MouseButton::Left, Modifiers::none());
+    cx.cx.read(|cx| assert!(view.read(cx).operations.open()));
+    cx.simulate_mouse_up(close, MouseButton::Left, Modifiers::none());
+    cx.cx.read(|cx| assert!(!view.read(cx).operations.open()));
 }
 
 #[gpui::test]

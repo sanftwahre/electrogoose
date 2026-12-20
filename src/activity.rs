@@ -202,6 +202,30 @@ impl ExplorerShell {
     }
 }
 
+pub(super) fn panel_close(
+    id: &'static str,
+    label: &'static str,
+    theme: Theme,
+) -> gpui::Stateful<gpui::Div> {
+    modal::control(id, theme)
+        .debug_selector(move || id.into())
+        .flex_none()
+        .size(px(26.))
+        .tooltip(move |_, cx| {
+            cx.new(|_| TextTooltip {
+                text: label.into(),
+                theme,
+            })
+            .into()
+        })
+        .child(
+            svg()
+                .path(assets::CLOSE_TAB_ICON)
+                .size(px(17.))
+                .text_color(theme.text),
+        )
+}
+
 fn status_icon(key: &'static str, icon: &'static str, active: bool, theme: Theme) -> gpui::Svg {
     // GPUI only paints an SVG when the element itself has a color.
     svg()

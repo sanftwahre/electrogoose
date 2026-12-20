@@ -549,36 +549,27 @@ impl ExplorerShell {
                     .into_any_element(),
             );
         }
-        let header = div()
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .justify_between()
-            .px_4()
-            .py_3()
-            .border_b_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .text_size(px(18.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child("Operations"),
-            )
-            .child(
-                div().flex().items_center().gap_2().child(clear).child(
+        let header =
+            div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px_4()
+                .py_3()
+                .border_b_1()
+                .border_color(theme.border)
+                .child(
                     div()
-                        .id("close-operations")
-                        .cursor_pointer()
-                        .rounded_md()
-                        .px_2()
-                        .py_1()
-                        .hover(move |el| el.bg(theme.elevated))
-                        .child("Close")
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.hide_operations(window, cx)),
-                        ),
-                ),
-            );
+                        .text_size(px(18.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child("Operations"),
+                )
+                .child(div().flex().items_center().gap_2().child(clear).child(
+                    activity::panel_close("close-operations", "Close Operations", theme).on_click(
+                        cx.listener(|this, _, window, cx| this.hide_operations(window, cx)),
+                    ),
+                ));
         let handles = ResizeHandles::default();
         let height = self
             .ux

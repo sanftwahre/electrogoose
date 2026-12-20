@@ -87,7 +87,7 @@ impl Chat {
             && !input.is_composing()
             && key.key == "up"
             && m == gpui::Modifiers::none();
-        if !focused && !from_draft {
+        if self.messages.is_empty() || (!focused && !from_draft) {
             return false;
         }
         let last = self.messages.len() - 1;
