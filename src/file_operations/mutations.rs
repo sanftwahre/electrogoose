@@ -178,6 +178,7 @@ impl MutationHandle {
 }
 
 pub(super) struct QueuedMutation {
+    pub(super) destination_folder: Option<(PathBuf, DirectoryIdentity)>,
     pub(super) expected: Option<super::ExpectedFile>,
     operation: FileMutation,
     reporter: Reporter,
@@ -198,6 +199,7 @@ impl QueuedMutation {
         let (progress, progress_rx) = watch::channel(snapshot);
         let (result, result_rx) = oneshot::channel();
         let job = Self {
+            destination_folder: None,
             expected: None,
             operation,
             reporter: Reporter {
@@ -272,6 +274,7 @@ pub(super) async fn run_queue(
     while let Some(jobs) = receiver.recv().await {
         for QueuedMutation {
             expected,
+            destination_folder,
             operation,
             mut reporter,
             result,
@@ -287,6 +290,12 @@ pub(super) async fn run_queue(
                     reporter.set_status(MutationStatus::Failed);
                     return Err(error);
                 }
+                if let Some((ancestor, identity)) = destination_folder {
+                    reporter.check_cancelled()?;
+                    if let FileMutation::Copy { destination, .. } = &operation {
+                        prepare_destination(destination, &ancestor, identity)?;
+                    }
+                }
                 run_mutation(operation, &mut reporter, history.as_ref())
             })
             .await
@@ -300,10 +309,51 @@ pub(super) async fn run_queue(
     }
 }
 
+// Never follow a link inserted in place of a missing subfolder.
+fn prepare_destination(
+    destination: &Path,
+    ancestor: &Path,
+    identity: DirectoryIdentity,
+) -> Result<(), OperationError> {
+    let metadata = at(
+        fs::symlink_metadata(ancestor),
+        ancestor,
+        "inspect destination",
+    )?;
+    if !metadata.is_dir() || DirectoryIdentity::from_metadata(&metadata) != identity {
+        return invalid_path(ancestor, "destination changed since comparison");
+    }
+    let Some(relative) = destination
+        .parent()
+        .and_then(|p| p.strip_prefix(ancestor).ok())
+    else {
+        return invalid_path(destination, "outside destination folder");
+    };
+    let mut folder = ancestor.to_owned();
+    for component in relative.components() {
+        let std::path::Component::Normal(name) = component else {
+            return invalid_path(destination, "invalid subfolder");
+        };
+        folder.push(name);
+        match fs::create_dir(&folder) {
+            Ok(()) => (),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                if !at(fs::symlink_metadata(&folder), &folder, "inspect subfolder")?.is_dir() {
+                    return invalid_path(&folder, "expected a directory");
+                }
+            }
+            Err(error) => return at(Err(error), &folder, "create subfolder"),
+        }
+    }
+    Ok(())
+}
+
 impl super::ExpectedFile {
     fn verify(&self, operation: &FileMutation) -> Result<(), OperationError> {
         let path = match operation {
-            FileMutation::Trash { path } | FileMutation::Rename { source: path, .. } => path,
+            FileMutation::Copy { source: path, .. }
+            | FileMutation::Trash { path }
+            | FileMutation::Rename { source: path, .. } => path,
             _ => return Err(OperationError::Cancelled),
         };
         let Some(parent) = path.parent() else {

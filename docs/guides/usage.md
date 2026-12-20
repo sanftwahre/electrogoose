@@ -1,6 +1,6 @@
 # Using Elgo
 
-[Workspaces](#workspaces) · [Find](#find-files-and-folders) · [Settings](#configuration) · [AI chat](#ai-chat) · [File operations](#file-operations) · [SFTP](#remote-workspaces) · [Media Mode](#media-mode)
+[Workspaces](#workspaces) · [Find](#find-files-and-folders) · [Settings](#configuration) · [AI chat](#ai-chat) · [File operations](#file-operations) · [SFTP](#remote-workspaces) · [Diff Mode](#diff-mode) · [Media Mode](#media-mode)
 
 ## Workspaces
 
@@ -492,6 +492,34 @@ Uploads require the server's `hardlink@openssh.com` extension. Remote paths
 and transfer destinations must have trusted ancestor directories. See
 the [SFTP transfer design](../features/remote/transfers.md) and
 [recovery rules](../features/remote/recovery.md).
+
+## Diff Mode
+
+Press **⌘ Shift D** on macOS or **Ctrl Alt D** on Linux in a local workspace.
+The active folder opens on the left and another local workspace, when available,
+opens on the right. Choose either folder with **1** or **2**. Use separate
+folders, since a folder cannot be compared with itself or one of its subfolders.
+
+Diff Mode checks relative filenames and sizes, including hidden files and
+subfolders. Use **H** for SHA-256 to detect changes in same-size files.
+**F** shows only differences and blocked paths. **R** rescans both folders.
+Links, special files and file/folder conflicts are marked and skipped.
+Empty directories are omitted. For SFTP, use **Compare Workspaces** in the
+command palette for a read-only comparison of visible items.
+
+| Action | Key |
+| --- | --- |
+| Select a row | ↑ or ↓ |
+| Copy the selected file into the indicated side | ← or → |
+| Copy all missing and differing files into that side | Shift ← or Shift → |
+| Add missing files in both directions, leaving shared names alone | M |
+| Stop copying, or return to the explorer when idle | Esc |
+
+Review the destination before confirming. A differing file keeps its original
+name on the source side. The incoming copy gets a `.from-left` or
+`.from-right` suffix so both versions survive. If that target already exists,
+the copy fails. Completed files stay in place if you stop a batch.
+Diff Mode rescans after a copy.
 
 ## Media Mode
 

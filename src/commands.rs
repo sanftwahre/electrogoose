@@ -92,6 +92,7 @@ commands! {
     ShelfShow, Browse, "View Shelf", "", "";
     ShelfPaste, Browse, "Copy Shelf Here…", "cmd-shift-v", "ctrl-shift-v";
     ShelfClear, Browse, "Clear Shelf", "", "";
+    Diff, Browse, "Diff Mode · Compare Local Folders", "cmd-shift-d", "ctrl-alt-d";
     Compare, Browse, "Compare Workspaces", "", "";
     CompareHash, Browse, "Compare File Contents by SHA-256", "", "";
     Operations, Both, "Show File Operations and Transfers", "cmd-j", "ctrl-j";

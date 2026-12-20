@@ -53,6 +53,7 @@ impl<'de> Deserialize<'de> for Shortcuts {
         // An older preferences file may already use a newly introduced shortcut.
         // Give explicit assignments priority over these new defaults only.
         let new_defaults = [
+            Command::Diff,
             Command::FocusPreviousItem,
             Command::FocusNextItem,
             Command::ToggleSelection,

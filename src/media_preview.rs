@@ -531,14 +531,32 @@ fn matches_identity(key: &PreviewKey, metadata: &fs::Metadata) -> bool {
 }
 
 pub(crate) fn comparison_digest(key: &PreviewKey) -> Result<[u8; 32], String> {
+    cancellable_digest(key, || false)
+}
+
+pub(crate) fn cancellable_digest(
+    key: &PreviewKey,
+    cancelled: impl Fn() -> bool,
+) -> Result<[u8; 32], String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
     let file = open_file(key).map_err(|e| e.message().to_owned())?;
     let mut hash = Sha256::new();
-    let length = io::copy(&mut (&file).take(key.identity.size_bytes()), &mut hash)
-        .map_err(|e| e.to_string())?;
+    let mut input = (&file).take(key.identity.size_bytes());
+    let mut buffer = [0_u8; 64 * 1024];
+    while input.limit() != 0 {
+        if cancelled() {
+            return Err("Cancelled".into());
+        }
+        match input.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => hash.update(&buffer[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
     validate_file(key, &file).map_err(|e| e.message().to_owned())?;
-    if length != key.identity.size_bytes() {
+    if input.limit() != 0 {
         return Err("Unexpected file length".into());
     }
     Ok(hash.finalize().into())

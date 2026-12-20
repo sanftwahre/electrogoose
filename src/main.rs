@@ -5,6 +5,7 @@ mod app_icon;
 mod assets;
 mod chat;
 mod connection_dialog;
+mod diff;
 mod explorer_view;
 mod file_actions;
 #[cfg(all(test, target_os = "macos"))]
@@ -140,6 +141,7 @@ struct ExplorerShell {
     operations: operations::Operations,
     files: FileActions,
     terminals: HashMap<TabId, terminal::Terminal>,
+    diff: Option<diff::DiffMode>,
     media: media_mode::MediaMode,
     directory_loads: HashMap<TabId, Task<()>>,
     file_scrolls: HashMap<TabId, ScrollHandle>,
@@ -197,6 +199,7 @@ impl ExplorerShell {
             operations: Default::default(),
             files: FileActions::default(),
             terminals: HashMap::new(),
+            diff: None,
             media: media_mode::MediaMode::new(cx),
             directory_loads: HashMap::new(),
             file_scrolls: HashMap::new(),
@@ -540,6 +543,7 @@ impl ExplorerShell {
         let find_focused = self.find_focused(window, cx);
         self.ux.record(command);
         match command {
+            Command::Diff => self.open_diff(window, cx),
             Command::Find => self.open_find(window, cx),
             Command::Shortcuts => self.open_shortcuts(window, cx),
             Command::Palette => self.open_palette(&OpenPalette, window, cx),
@@ -882,6 +886,9 @@ impl Render for ExplorerShell {
             .map_or(self.tabs.settings(), |page| page.draft);
         self.theme = Theme::resolve(settings, window.appearance());
         window.set_rem_size(px(self.theme.font_size + 3.));
+        if self.diff.is_some() {
+            return self.render_diff(cx);
+        }
         if self.preferences.is_some() {
             self.sync_look(cx);
         }

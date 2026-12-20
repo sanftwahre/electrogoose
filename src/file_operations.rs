@@ -34,6 +34,15 @@ pub struct ExpectedFile {
     pub file: FileIdentity,
 }
 
+/// A file reviewed in Diff Mode and the deepest existing destination folder.
+pub struct ReviewedCopy {
+    pub source: PathBuf,
+    pub expected: ExpectedFile,
+    pub destination: PathBuf,
+    pub ancestor: PathBuf,
+    pub ancestor_identity: DirectoryIdentity,
+}
+
 /// Instructions owned by a queued filesystem operation.
 #[derive(Debug)]
 pub enum FileOperation {
@@ -208,6 +217,20 @@ impl FileOperationQueue {
         mutation: FileMutation,
     ) -> Result<MutationHandle, OperationError> {
         let (job, handle) = mutations::QueuedMutation::new(mutation);
+        self.mutations.try_send(vec![job]).map_err(queue_error)?;
+        Ok(handle)
+    }
+
+    pub fn submit_reviewed_copy(
+        &self,
+        copy: ReviewedCopy,
+    ) -> Result<MutationHandle, OperationError> {
+        let (mut job, handle) = mutations::QueuedMutation::new(FileMutation::Copy {
+            source: copy.source,
+            destination: copy.destination,
+        });
+        job.expected = Some(copy.expected);
+        job.destination_folder = Some((copy.ancestor, copy.ancestor_identity));
         self.mutations.try_send(vec![job]).map_err(queue_error)?;
         Ok(handle)
     }

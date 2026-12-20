@@ -1,7 +1,7 @@
 # Customize or troubleshoot shortcuts
 
 Open **Settings → Keyboard shortcuts** or search the palette for `keyboard`.
-The catalogue has 73 configurable commands, 57 with defaults and 16 available
+The catalogue has 74 configurable commands, 58 with defaults and 16 available
 by name until assigned.
 
 ## Edit a binding
