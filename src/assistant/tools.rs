@@ -1,6 +1,6 @@
 //! Compile ordered read tools before approval. Stream files into the first
 //! reduction so neither grouping nor ranking depends on the list preview.
-use super::{Action, Request};
+use super::{Action, Request, agent::Observation};
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Reverse,
@@ -72,6 +72,9 @@ impl Request {
     pub(super) fn pipeline(&self) -> Result<Pipeline, String> {
         let mut plan = Pipeline::default();
         if !self.steps.is_empty()
+            && !(self.chained
+                && self.listed.is_some()
+                && matches!(self.steps.as_slice(), [Tool::FilterSize { .. }]))
             && !matches!(self.action, Action::List | Action::Count | Action::Size)
         {
             return Err("Analysis tools are only available for read-only scans.".into());
@@ -110,6 +113,20 @@ impl Request {
     }
 }
 
+impl Group {
+    pub(super) fn key(self, relative: &Path) -> PathBuf {
+        match self {
+            Self::Extension => PathBuf::from(
+                relative
+                    .extension()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase(),
+            ),
+            Self::Folder => relative.parent().unwrap_or(Path::new("")).to_owned(),
+        }
+    }
+}
+
 impl Pipeline {
     pub(super) fn accepts(&self, bytes: u64) -> bool {
         self.file_min.is_none_or(|min| bytes >= min)
@@ -121,13 +138,7 @@ impl Pipeline {
 
     pub(super) fn push(&mut self, relative: &Path, bytes: u64) {
         let key = match self.group {
-            Some(Group::Extension) => PathBuf::from(
-                relative
-                    .extension()
-                    .unwrap_or_default()
-                    .to_ascii_lowercase(),
-            ),
-            Some(Group::Folder) => relative.parent().unwrap_or(Path::new("")).to_owned(),
+            Some(group) => group.key(relative),
             None => {
                 self.rank(
                     relative.to_owned(),
@@ -156,7 +167,7 @@ impl Pipeline {
         }
     }
 
-    pub(super) fn summary(mut self, action: Action) -> String {
+    pub(super) fn summary(mut self, action: Action, observation: &mut Observation) -> String {
         self.groups.retain(|_, s| {
             s.count >= self.min_count.unwrap_or_default()
                 && s.bytes >= u128::from(self.group_min.unwrap_or_default())
@@ -187,7 +198,14 @@ impl Pipeline {
         if number > rows.len() {
             result.push_str(&format!(" · showing {}", rows.len()));
         }
+        observation.total_rows = number;
         for (key, stats) in rows {
+            if observation.rows.len() < 20 {
+                observation.rows.push((stats.count, stats.bytes));
+                if let Some(group) = self.group {
+                    observation.keys.push((group, key.clone()));
+                }
+            }
             let label = match self.group {
                 Some(Group::Extension) if key.as_os_str().is_empty() => "(no extension)".into(),
                 Some(Group::Extension) => match key.to_str() {

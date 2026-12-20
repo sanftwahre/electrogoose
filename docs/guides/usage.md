@@ -106,6 +106,8 @@ Try these requests in a local folder.
 - “List all file types in this folder.”
 - “Including subfolders, which three file types used the most space last month? Only include types with at least two files.”
 - “Show the five largest files in my selection.”
+- “Find the folder with the most files, then list its three largest files.”
+- “Find exact duplicate videos including subfolders and estimate the space I could recover.”
 - “Rename selected files to Trip_001, Trip_002 and keep their extensions.”
 - “Delete only files created or modified between 2026-10-01 and 2026-10-31.”
 
@@ -113,6 +115,17 @@ For a follow-up, try “List all MKV files” and then “Rename them to
 Episode_{nnn}{ext}”. Keep both requests in the same workspace. Changes to
 previous results require a complete list of up to 200 files. If the matching
 files change, list them again. For larger batches, specify the filter directly.
+
+The assistant can inspect each scan’s numeric results, choose another tool,
+or retry after an error. Review each proposed scan. A request stops after
+eight model calls or three errors. If the provider stops responding, the last
+successful scan is shown as a partial result. Follow-ups can use the last
+result in this workspace. Refinements scan the current files again.
+
+Duplicate scans on macOS and Linux compare SHA-256 hashes for files of the
+same size. They skip hard-linked files and estimate logical bytes beyond one
+copy per group. Actual disk savings can differ. Different encodings of a
+video are separate files. The tool cannot judge video quality or remove copies.
 
 Read-only scans can combine tools in order. Filter individual files by size,
 group by extension or containing folder, filter groups by count or total
@@ -124,7 +137,9 @@ files after an analysis, list the intended files directly first.
 
 Review the proposed filters and steps before **Approve scan**. For changes, review
 the names and destinations, then choose **Rename files**, **Move to Trash**
-or **Reject**. **Auto-accept** skips both reviews for this conversation.
+or **Reject**. **Auto-accept** skips routine reviews for this conversation. A change
+proposed from an intermediate list always requires both reviews. It must
+use a complete list of up to 200 files and stops if those files change.
 Models can misinterpret requests, so leave it off when a mistake would matter.
 Hiding chat keeps auto-accept active. Closing the chat, changing folders,
 changing hidden-file visibility or switching providers turns it off.
@@ -210,11 +225,12 @@ of the Elgo process before launch. Keep credentials out of the URL.
 
 Local Muse Glimmer uses `/completions` to avoid an incompatible chat
 template. Other models need OpenAI-compatible `/chat/completions` and
-must return the requested JSON. Simple file type inventories run locally without a provider call. For other requests, the provider receives the message you type
-and, for follow-ups, the preceding successful read’s filters and steps, including any
-filename you specified.
-Elgo performs the scans and changes on your device. It does not send directory
-listings, file contents or operation results.
+must return the requested JSON. The provider receives your message, tool
+parameters, and the previous read’s parameters, including names you typed.
+After approved read scans it also receives file counts, byte totals, duplicate
+savings, and counts and sizes for up to 20 unnamed rows per result. It can
+request a group by row number. Scanned names, paths, file contents, hashes
+and change previews stay on your device.
 
 Open **Keyboard shortcuts** at the top of Settings to search, reassign, clear
 or reset a binding. **Option + Command + K** on Mac or **Ctrl + Shift + K**

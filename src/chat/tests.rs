@@ -48,11 +48,17 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
         .unwrap();
     let endpoint = format!("http://{}/v1", server.local_addr().unwrap());
     let provider = runtime.spawn(async move {
-        for response in [
+        for (index, response) in [
             r#"{"action":"rename","template":"Trip_{nnn}{ext}"}"#,
             r#"{"action":"rename","template":"Trip_{nnn}{ext}"}"#,
-            r#"{"action":"count"}"#,
-        ] {
+            r#"{"action":"size","steps":[{"tool":"group_by","by":"extension"}]}"#,
+            r#"{"action":"refine","source":1,"row":99,"output":"count"}"#,
+            r#"{"action":"refine","source":1,"row":1,"output":"count"}"#,
+            r#"{"action":"finish","results":[2]}"#,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let (socket, _) = server.accept().await.unwrap();
             let mut stream = BufReader::new(socket);
             let mut size = 0;
@@ -70,7 +76,18 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
             stream.read_exact(&mut body).await.unwrap();
             let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(json["model"], "test-chat");
+            let instructions = json["messages"][1]["content"].as_str().unwrap();
             assert!(!json.to_string().contains("private.jpg"));
+            assert!(!json.to_string().contains("Trip_001.jpg") || index < 2);
+            if index >= 3 {
+                assert!(instructions.contains(r#""rows":[[1,7]]"#));
+            }
+            if index == 4 {
+                assert!(instructions.contains("Choose a visible group row"));
+            }
+            if index == 5 {
+                assert!(instructions.contains(r#""id":2"#));
+            }
             let reply =
                 serde_json::json!({"choices":[{"message":{"content":response}}]}).to_string();
             stream
@@ -132,7 +149,7 @@ fn chat_reviews_scans_and_changes_in_the_invoking_workspace(cx: &mut TestAppCont
             .is_some()
     });
     click(cx, "chat-auto");
-    cx.simulate_input("Count files");
+    cx.simulate_input("Count files in the largest file type");
     click(cx, "chat-send");
     wait_for(cx, &view, |shell| {
         shell

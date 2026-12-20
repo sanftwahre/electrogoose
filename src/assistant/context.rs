@@ -65,12 +65,20 @@ impl Request {
         let follow_up = Self::references_previous(question);
         if follow_up {
             let prior = previous.ok_or("List the files in this workspace first.")?;
-            if self.extension.as_ref().is_some_and(|ext| {
-                !prior
-                    .extension
-                    .as_ref()
-                    .is_some_and(|old| old.eq_ignore_ascii_case(ext))
-            }) || self.name.is_some() && self.name != prior.name
+            if prior.action == Action::Duplicates {
+                return Err(
+                    "Duplicate sets cannot be used as a file filter. Specify the files directly."
+                        .into(),
+                );
+            }
+            if self.media.is_some() && self.media != prior.media
+                || self.extension.as_ref().is_some_and(|ext| {
+                    !prior
+                        .extension
+                        .as_ref()
+                        .is_some_and(|old| old.eq_ignore_ascii_case(ext))
+                })
+                || self.name.is_some() && self.name != prior.name
                 || self.contains.is_some() && self.contains != prior.contains
                 || self.selected && !prior.selected
                 || self.recursive && !prior.recursive
@@ -109,7 +117,8 @@ impl Request {
                 ..prior.clone()
             };
         } else if self.changes_files() {
-            let unfiltered = !self.selected
+            let unfiltered = !self.has_list_filter()
+                && !self.selected
                 && self.name.is_none()
                 && self.extension.is_none()
                 && self.contains.is_none()

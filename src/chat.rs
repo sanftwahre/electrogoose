@@ -4,8 +4,12 @@ mod transcript;
 
 use super::*;
 use crate::name_input::NameInput;
-use electro_goose::assistant::{Config, Folder, Plan, Report, Request};
+use electro_goose::assistant::{Config, Folder, Plan, Report, Request, Turn};
 use gpui::{Entity, SharedString};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[derive(Default)]
 enum Phase {
@@ -30,6 +34,8 @@ pub(super) struct Chat {
     selection: transcript::Selection,
     scroll: ScrollHandle,
     previous: Option<Request>,
+    turn: Option<Turn>,
+    cancelled: Arc<AtomicBool>,
     phase: Phase,
     pending: Option<tokio::task::AbortHandle>,
     auto: bool,
@@ -37,6 +43,7 @@ pub(super) struct Chat {
 
 impl Drop for Chat {
     fn drop(&mut self) {
+        self.cancelled.store(true, Ordering::Relaxed);
         if let Some(task) = self.pending.take() {
             task.abort();
         }
@@ -85,6 +92,8 @@ impl ExplorerShell {
                 selection: Default::default(),
                 scroll: ScrollHandle::new(),
                 previous: None,
+                turn:None,
+                cancelled:Default::default(),
                 phase: Phase::Idle,
                 pending: None,
                 auto: false,
@@ -130,6 +139,8 @@ impl ExplorerShell {
                     if let Some(task) = chat.pending.take() {
                         task.abort();
                     }
+                    chat.cancelled.store(true, Ordering::Relaxed);
+                    chat.turn = None;
                     self.chat_session += 1;
                     chat.session = self.chat_session;
                     chat.phase = Phase::Idle;
@@ -224,32 +235,67 @@ impl ExplorerShell {
             .update(cx, |input, cx| input.set_text(String::new(), cx));
         chat.input.read(cx).focus.focus(window);
         chat.say("You", question.clone());
+        chat.cancelled = Default::default();
+        chat.turn = Some(Turn::new(question, chat.previous.clone()));
+        self.advance_chat(tab, cx);
+    }
+
+    fn advance_chat(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        let Some(chat) = self.chats.get_mut(&tab) else {
+            return;
+        };
+        let Some(mut turn) = chat.turn.take() else {
+            return;
+        };
         chat.phase = Phase::Planning;
         let session = chat.session;
         let config = self.ai_config.clone();
-        let previous = chat.previous.take();
         let task = self.runtime.spawn(async move {
-            config
-                .ask(&question, previous.as_ref())
-                .await?
-                .prepare(&question)
+            let result = turn.next(&config).await;
+            (turn, result)
         });
         chat.pending = Some(task.abort_handle());
         cx.spawn(async move |this, cx| {
-            let result = task.await.map_err(|e| e.to_string()).and_then(|r| r);
+            let outcome = task.await;
             let _ = this.update(cx, |shell, cx| {
                 let Some(chat) = shell.chats.get_mut(&tab).filter(|c| c.session == session) else {
                     return;
+                };
+                let (turn, result) =
+                    outcome.unwrap_or_else(|e| (Turn::default(), Err(e.to_string())));
+                let result = if chat.provider != shell.ai_config
+                    || shell.remote.contains(tab)
+                    || !shell.tabs.get(tab).is_some_and(|workspace| {
+                        chat.ready(&workspace.explorer)
+                            && (!turn.uses_selection()
+                                || chat.selection_generation
+                                    == workspace.explorer.selection_generation())
+                    }) {
+                    Err("The workspace changed. Send a new request.".into())
+                } else {
+                    result
                 };
                 chat.pending = None;
                 chat.phase = Phase::Idle;
                 match result {
                     Err(error) => chat.say("Request failed", error),
                     Ok(Plan::Answer(answer)) => chat.say("Assistant", answer),
+                    Ok(Plan::Finished(summary, request)) => {
+                        chat.previous = Some(request);
+                        chat.say("Summary", summary);
+                    }
                     Ok(Plan::Scan(request)) => {
-                        chat.say("Proposed scan", request.description());
+                        chat.turn = Some(turn);
+                        let mut description = request.description();
+                        if !request.changes_files() {
+                            description.push_str(
+                                " · share anonymous counts and byte totals with provider",
+                            );
+                        }
+                        chat.say("Proposed scan", description);
+                        let auto = chat.auto && !request.requires_review();
                         chat.phase = Phase::Review(request);
-                        if chat.auto {
+                        if auto {
                             shell.approve_chat(tab, cx);
                         }
                     }
@@ -279,6 +325,7 @@ impl ExplorerShell {
             && chat.provider == self.ai_config;
         if !valid {
             chat.phase = Phase::Idle;
+            chat.turn = None;
             chat.say(
                 "Cancelled",
                 "The folder, selection or provider changed. Send a new request.",
@@ -293,7 +340,14 @@ impl ExplorerShell {
                     return;
                 };
                 chat.phase = Phase::Scanning;
-                let task = self.runtime.spawn_blocking(move || request.scan(&folder));
+                let selected = request.uses_selection();
+                let change = request.changes_files();
+                let attempted = request.clone();
+                let cancelled = chat.cancelled.clone();
+                let task = self.runtime.spawn_blocking(move || {
+                    request.scan_until(&folder, &|| cancelled.load(Ordering::Relaxed))
+                });
+                chat.pending = Some(task.abort_handle());
                 cx.spawn(async move |this, cx| {
                     let result = task.await.map_err(|e| e.to_string()).and_then(|r| r);
                     let _ = this.update(cx, |shell, cx| {
@@ -301,25 +355,49 @@ impl ExplorerShell {
                         else {
                             return;
                         };
+                        chat.pending = None;
                         chat.phase = Phase::Idle;
-                        match result {
-                            Err(error) => chat.say("Scan failed", error),
-                            Ok(mut report) => {
-                                let preview = !report.changes.is_empty();
-                                chat.say(
-                                    if preview { "Review changes" } else { "Summary" },
-                                    std::mem::take(&mut report.summary),
-                                );
-                                if !report.request.changes_files() {
-                                    chat.previous = Some(report.request.clone());
-                                }
-                                if preview {
-                                    chat.phase = Phase::Confirm(report);
-                                    if chat.auto {
-                                        shell.approve_chat(tab, cx);
+                        let valid = chat.provider == shell.ai_config
+                            && !shell.remote.contains(tab)
+                            && shell.tabs.get(tab).is_some_and(|workspace| {
+                                chat.ready(&workspace.explorer)
+                                    && (!(selected
+                                        || chat.turn.as_ref().is_some_and(Turn::uses_selection))
+                                        || chat.selection_generation
+                                            == workspace.explorer.selection_generation())
+                            });
+                        if !valid {
+                            chat.turn = None;
+                            chat.say("Cancelled", "The workspace changed. Send a new request.");
+                        } else if change {
+                            chat.turn = None;
+                            match result {
+                                Err(error) => chat.say("Scan failed", error),
+                                Ok(mut report) => {
+                                    let preview = !report.changes.is_empty();
+                                    chat.say(
+                                        if preview { "Review changes" } else { "Summary" },
+                                        std::mem::take(&mut report.summary),
+                                    );
+                                    if preview {
+                                        let auto = chat.auto && !report.request.requires_review();
+                                        chat.phase = Phase::Confirm(report);
+                                        if auto {
+                                            shell.approve_chat(tab, cx);
+                                        }
                                     }
                                 }
                             }
+                        } else if let Some(mut turn) = chat.turn.take() {
+                            match result {
+                                Err(error) => {
+                                    chat.say("Scan failed", error);
+                                    turn.scan_failed(&attempted);
+                                }
+                                Ok(report) => turn.observe(report),
+                            }
+                            chat.turn = Some(turn);
+                            shell.advance_chat(tab, cx);
                         }
                         cx.notify();
                     });
@@ -327,6 +405,7 @@ impl ExplorerShell {
                 .detach();
             }
             Phase::Confirm(report) => {
+                chat.previous = None;
                 chat.phase = Phase::Running;
                 self.submit_assistant_batch(tab, session, report.changes, cx);
             }

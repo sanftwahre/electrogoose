@@ -1,5 +1,8 @@
 //! File assistant. Model output is data, never executable commands or paths.
+mod agent;
 mod context;
+mod duplicates;
+pub use agent::Turn;
 mod model;
 mod scan;
 #[cfg(test)]
@@ -17,6 +20,7 @@ pub enum Action {
     Count,
     List,
     Size,
+    Duplicates,
     Rename,
     Delete,
     Help,
@@ -61,6 +65,7 @@ pub struct Request {
     selected: bool,
     #[serde(default)]
     recursive: bool,
+    media: Option<Media>,
     extension: Option<String>,
     contains: Option<String>,
     name: Option<String>,
@@ -73,10 +78,24 @@ pub struct Request {
     style: Option<Style>,
     topic: Option<String>,
     #[serde(skip)]
+    chained: bool,
+    #[serde(skip)]
+    observation: Option<std::sync::Arc<agent::Observation>>,
+    #[serde(skip)]
+    scope: Vec<(tools::Group, std::path::PathBuf)>,
+    #[serde(skip)]
     listed: Option<std::sync::Arc<scan::ListedFiles>>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Media {
+    Video,
+    Photo,
+}
+
 pub enum Plan {
+    Finished(String, Request),
     Answer(&'static str),
     Scan(Request),
 }
@@ -120,6 +139,12 @@ impl Request {
                 }));
             }
             _ => {}
+        }
+        if self.changes_files() && !self.chained && (self.media.is_some() || !self.scope.is_empty())
+        {
+            return Err(
+                "Use an explicit file list before changing a media or group result.".into(),
+            );
         }
         if self.selected && self.recursive {
             return Err("Choose either selected files or a recursive search.".into());
@@ -223,6 +248,7 @@ impl Request {
             && !self.selected
             && self.from.is_none()
             && self.to.is_none()
+            && !self.has_list_filter()
             && self.name.is_none()
             && self.extension.is_none()
             && self.contains.is_none()
@@ -238,6 +264,16 @@ impl Request {
         Ok(())
     }
 
+    fn has_list_filter(&self) -> bool {
+        self.chained
+            && self.listed.is_some()
+            && (self.media.is_some() || !self.scope.is_empty() || !self.steps.is_empty())
+    }
+
+    pub fn requires_review(&self) -> bool {
+        self.chained
+    }
+
     pub fn changes_files(&self) -> bool {
         matches!(self.action, Action::Delete | Action::Rename)
     }
@@ -249,7 +285,8 @@ impl Request {
     pub fn description(&self) -> String {
         let mut parts = vec![
             match self.action {
-                _ if !self.steps.is_empty() => "Analyze files",
+                Action::Duplicates => "Read file contents locally to find exact duplicates",
+                _ if !self.steps.is_empty() && !self.changes_files() => "Analyze files",
                 Action::List => "List files",
                 Action::Size => "Total file sizes",
                 Action::Delete => "Find files to move to Trash",
@@ -268,6 +305,12 @@ impl Request {
             }
             .into(),
         );
+        if let Some(media) = self.media {
+            parts.push(format!("{media:?} files"));
+        }
+        for (group, key) in &self.scope {
+            parts.push(format!("{group:?} {key:?}"));
+        }
         for (key, item) in [
             ("extension", &self.extension),
             ("name includes", &self.contains),

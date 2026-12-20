@@ -344,25 +344,18 @@ fn provider_cannot_invent_extensions_or_drop_a_rename_filter() {
     }
 }
 
-#[tokio::test]
-async fn file_types_use_extensions_without_names_or_a_provider() {
+#[test]
+fn file_types_use_extensions_without_names() {
     let root = tempfile::tempdir().unwrap();
     for i in 0..13 {
         let ext = if i == 0 { "MKV" } else { "mkv" };
         fs::write(root.path().join(format!("Episode {i}.{ext}")), "video").unwrap();
     }
     fs::write(root.path().join("Episode 1.mp4"), "copy").unwrap();
-    let config = Config {
-        local_url: String::new(),
-        ..Config::default()
-    };
-    let question = "hi, list all file types in this folder";
-    let Plan::Scan(plan) = config
-        .ask(question, None)
-        .await
-        .unwrap()
-        .prepare(question)
-        .unwrap()
+    let Plan::Scan(plan) =
+        request(r#"{"action":"list","steps":[{"tool":"group_by","by":"extension"}]}"#)
+            .prepare("hi, list all file types in this folder")
+            .unwrap()
     else {
         panic!()
     };
@@ -373,12 +366,6 @@ async fn file_types_use_extensions_without_names_or_a_provider() {
         "2 file types\n.mkv · 13 files\n.mp4 · 1 file"
     );
     assert!(report.changes.is_empty() && report.request.listed.is_none());
-    assert!(
-        config
-            .ask("List file types from last month", None)
-            .await
-            .is_err()
-    );
 }
 
 #[test]
@@ -484,4 +471,163 @@ fn followup_ranks_previous_groups_without_exposing_names() {
         plan.scan(&scope).unwrap().summary,
         "2 file types · showing 1\n.txt · 2 files · 2 bytes"
     );
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn duplicates_hash_only_matching_media_and_skip_links() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    fs::create_dir(path.join("nested")).unwrap();
+    for (name, data) in [
+        ("private.mkv", "abc"),
+        ("nested/b.MP4", "abc"),
+        ("unrelated.mp4", "xyz"),
+        ("notes.txt", "abc"),
+        (".hidden.mkv", "abc"),
+        ("linked.mp4", "abc"),
+    ] {
+        fs::write(path.join(name), data).unwrap();
+    }
+    fs::hard_link(path.join("linked.mp4"), path.join("link.mp4")).unwrap();
+    std::os::unix::fs::symlink(path.join("private.mkv"), path.join("symlink.mkv")).unwrap();
+    let plan = request(r#"{"action":"duplicates","recursive":true,"media":"video"}"#);
+    let report = plan.scan(&folder(path)).unwrap();
+    assert!(
+        report
+            .summary
+            .contains("1 duplicate group · 1 extra copy · 3 potentially recoverable bytes"),
+        "{}",
+        report.summary
+    );
+    assert!(report.summary.contains("private.mkv") && report.summary.contains("nested/b.MP4"));
+    assert!(!report.summary.contains("unrelated") && !report.summary.contains("notes"));
+    assert!(report.changes.is_empty());
+    assert!(plan.scan_until(&folder(path), &|| true).is_err());
+}
+
+#[test]
+fn group_drilldown_preserves_scope_across_turns_and_hides_labels() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    fs::create_dir(path.join("private")).unwrap();
+    for name in ["private/one.txt", "private/two.txt", "other.txt"] {
+        fs::write(path.join(name), "data").unwrap();
+    }
+    let prior=request(r#"{"action":"size","recursive":true,"steps":[{"tool":"group_by","by":"folder"},{"tool":"top","by":"count","limit":1}]}"#).scan(&folder(path)).unwrap().request;
+    let turn = Turn::new("What is in the busiest one?".into(), Some(prior));
+    let Plan::Scan(plan) = turn
+        .decode(r#"{"action":"refine","source":0,"row":1,"output":"list"}"#)
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(!serde_json::to_string(&plan).unwrap().contains("private"));
+    let report = plan.scan(&folder(path)).unwrap();
+    assert!(report.summary.contains("private/one.txt") && !report.summary.contains("other.txt"));
+    assert!(
+        turn.decode(r#"{"action":"refine","source":0,"row":1,"output":"delete"}"#)
+            .is_err()
+    );
+    assert!(turn.decode(r#"{"action":"finish","results":[1]}"#).is_err());
+}
+
+#[test]
+fn chained_change_requires_explicit_intent_and_unchanged_complete_list() {
+    let root = tempfile::tempdir().unwrap();
+    let scope = folder(root.path());
+    fs::write(root.path().join("a.mp4"), "video").unwrap();
+    fs::write(root.path().join("b.mp4"), "b").unwrap();
+    let list = request(
+        r#"{"action":"list","media":"video","steps":[{"tool":"filter_size","min_bytes":3}]}"#,
+    );
+    let propose = r#"{"action":"propose","source":1,"template":"clip_{n}{ext}"}"#;
+    let mut read = Turn::new("Show videos".into(), None);
+    read.observe(list.scan(&scope).unwrap());
+    assert!(read.decode(propose).is_err());
+    let mut change = Turn::new("Rename videos over 2 bytes to clip_{n}{ext}".into(), None);
+    assert!(change.decode(propose).is_err());
+    change.observe(list.scan(&scope).unwrap());
+    let Plan::Scan(preview) = change.decode(propose).unwrap() else {
+        panic!()
+    };
+    assert!(preview.requires_review());
+    let report = preview.scan(&scope).unwrap();
+    assert_eq!(report.changes.len(), 1);
+    assert!(report.summary.contains("a.mp4") && !report.summary.contains("b.mp4"));
+    fs::write(root.path().join("b.mp4"), "changed").unwrap();
+    assert!(preview.scan(&scope).is_err());
+    assert!(root.path().join("a.mp4").exists());
+}
+
+#[tokio::test]
+async fn provider_failure_after_read_keeps_a_labelled_local_result() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("private.txt"), "a").unwrap();
+    let mut turn = Turn::new("Count files".into(), None);
+    turn.observe(
+        request(r#"{"action":"count"}"#)
+            .scan(&folder(root.path()))
+            .unwrap(),
+    );
+    let offline = Config {
+        local_url: String::new(),
+        ..Config::default()
+    };
+    let Plan::Finished(summary, _) = turn.next(&offline).await.unwrap() else {
+        panic!()
+    };
+    assert!(summary.starts_with("Partial result") && summary.contains("1 matching file"));
+}
+
+#[tokio::test]
+#[ignore = "requires LM Studio with meta/muse-glimmer-1.5 at localhost:1234"]
+async fn muse_glimmer_adaptive_tools() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    fs::create_dir(path.join("nested")).unwrap();
+    for (name, data) in [
+        ("a.mkv", "ab"),
+        ("b.mp4", "a"),
+        ("nested/x.txt", "abc"),
+        ("nested/y.txt", "defg"),
+        ("nested/z.txt", "h"),
+    ] {
+        fs::write(path.join(name), data).unwrap();
+    }
+    for (question, expected, min_scans) in [
+        (
+            "hi, list all file types in this folder",
+            "2 file types\n.mkv · 1 file\n.mp4 · 1 file",
+            1,
+        ),
+        (
+            "Including subfolders, find the folder with the most files, then list its largest file.",
+            "nested/y.txt",
+            2,
+        ),
+    ] {
+        let mut turn = Turn::new(question.into(), None);
+        let mut scans = 0;
+        loop {
+            match turn.next(&Config::default()).await.unwrap() {
+                Plan::Scan(request) => {
+                    assert!(!request.changes_files());
+                    eprintln!("{}", request.description());
+                    scans += 1;
+                    turn.observe(request.scan(&folder(path)).unwrap());
+                }
+                Plan::Finished(summary, _) => {
+                    eprintln!("{summary}");
+                    assert!(
+                        !summary.starts_with("Partial result")
+                            && summary.contains(expected)
+                            && scans >= min_scans
+                    );
+                    break;
+                }
+                Plan::Answer(answer) => panic!("{answer}"),
+            }
+        }
+    }
 }

@@ -1,4 +1,4 @@
-use super::{Action, Date, Request, Style};
+use super::{Action, Date, Media, Request, Style, agent::Observation, duplicates};
 use crate::{
     file_operations::{ExpectedFile, FileMutation, is_hidden},
     media::{DirectoryIdentity, FileIdentity},
@@ -34,6 +34,16 @@ fn local_date(time: io::Result<SystemTime>) -> Result<NaiveDate, String> {
 
 impl Request {
     fn matches(&self, path: &Path, metadata: &fs::Metadata) -> Result<bool, String> {
+        if let Some(media) = self.media {
+            use crate::media::MediaKind;
+            let expected = match media {
+                Media::Video => MediaKind::Video,
+                Media::Photo => MediaKind::Photo,
+            };
+            if MediaKind::from_path(path) != Some(expected) {
+                return Ok(false);
+            }
+        }
         let name = path.file_name().and_then(|s| s.to_str());
         if self.name.as_deref().is_some_and(|s| Some(s) != name)
             || self.contains.as_ref().is_some_and(|s| {
@@ -61,6 +71,14 @@ impl Request {
 
     /// Run off the UI thread. Fail closed on unreadable entries or incomplete date metadata.
     pub fn scan(&self, folder: &Folder) -> Result<Report, String> {
+        self.scan_until(folder, &|| false)
+    }
+
+    pub fn scan_until(
+        &self,
+        folder: &Folder,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Report, String> {
         let verify = || {
             let meta = fs::metadata(&folder.path).map_err(|e| e.to_string())?;
             if !meta.is_dir() || DirectoryIdentity::from_metadata(&meta) != folder.identity {
@@ -77,6 +95,9 @@ impl Request {
         while let Some(dir) = stack.pop() {
             let failure = |e: io::Error| format!("Cannot scan {:?} · {e}", dir);
             for item in fs::read_dir(&dir).map_err(failure)? {
+                if cancelled() {
+                    return Err("Scan cancelled.".into());
+                }
                 let item = item.map_err(failure)?;
                 let path = item.path();
                 if self.selected && !folder.selection.contains(&path) {
@@ -100,14 +121,20 @@ impl Request {
                 {
                     continue;
                 }
+                let relative = path
+                    .strip_prefix(&folder.path)
+                    .map_err(|_| "Unexpected file outside folder.")?;
+                if self
+                    .scope
+                    .iter()
+                    .any(|(group, key)| group.key(relative) != *key)
+                {
+                    continue;
+                }
                 count += 1;
                 bytes += u128::from(meta.len());
                 if pipeline.reduces() {
-                    pipeline.push(
-                        path.strip_prefix(&folder.path)
-                            .map_err(|_| "Unexpected file outside folder.")?,
-                        meta.len(),
-                    );
+                    pipeline.push(relative, meta.len());
                     continue;
                 }
                 if self.changes_files() && count > 1000 {
@@ -116,21 +143,34 @@ impl Request {
                             .into(),
                     );
                 }
-                if self.changes_files() || (self.action == Action::List && count <= 200) {
+                if self.action == Action::Duplicates
+                    || self.changes_files()
+                    || (self.action == Action::List && count <= 200)
+                {
                     files.push((path, meta));
                 }
             }
         }
         verify()?;
-        if pipeline.reduces() {
+        let mut request = self.clone();
+        let mut observation = Observation::new(count, bytes);
+        if pipeline.reduces() || self.action == Action::Duplicates {
+            let summary = if self.action == Action::Duplicates {
+                let result = duplicates::report(folder, files, &mut observation, cancelled)?;
+                verify()?;
+                result
+            } else {
+                pipeline.summary(self.action, &mut observation)
+            };
+            request.observation = Some(observation.into());
             return Ok(Report {
-                request: self.clone(),
-                summary: pipeline.summary(self.action),
+                request,
+                summary,
                 changes: Vec::new(),
             });
         }
+        request.observation = Some(observation.into());
         files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        let mut request = self.clone();
         if self.listed.is_some() || self.action == Action::List {
             let current: ListedFiles = files
                 .iter()

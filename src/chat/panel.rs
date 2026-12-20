@@ -66,7 +66,7 @@ impl Chat {
                 if let Some(chat) = shell.chats.get_mut(&tab) && matches!(chat.phase, Phase::Idle) {
                     chat.auto = !chat.auto;
                     let notice = if chat.auto {
-                        "Auto-accept is on for this chat. Scans, renames and Trash moves will run without confirmation."
+                        "Auto-accept is on for this chat. Scans share counts and byte totals with the provider. Direct actions run without confirmation. Changes from intermediate lists still require review."
                     } else {
                         "Review each scan and file change before execution."
                     };
@@ -178,6 +178,7 @@ impl Chat {
                             .on_click(cx.listener(move |shell, _, window, cx| {
                                 if let Some(chat) = shell.chats.get_mut(&tab) {
                                     chat.phase = Phase::Idle;
+                                    chat.turn = None;
                                     chat.say("Cancelled", "No files changed.");
                                     chat.input.read(cx).focus.focus(window);
                                     cx.notify();
@@ -209,8 +210,8 @@ impl Chat {
             );
         }
         let status = match self.phase {
-            Phase::Planning => Some("Interpreting request…"),
-            Phase::Scanning => Some("Scanning file metadata…"),
+            Phase::Planning => Some("Choosing the next tool…"),
+            Phase::Scanning => Some("Running the approved scan…"),
             Phase::Running => Some("Applying approved changes…"),
             Phase::Idle if !ready => Some("Open a loaded local folder to send a request."),
             _ => None,
