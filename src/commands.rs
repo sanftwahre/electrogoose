@@ -95,6 +95,7 @@ commands! {
     Compare, Browse, "Compare Workspaces", "", "";
     CompareHash, Browse, "Compare File Contents by SHA-256", "", "";
     Operations, Both, "Show File Operations and Transfers", "cmd-j", "ctrl-j";
+    AiChat, Both, "AI Chat", "", "";
     History, Browse, "Operation History", "", "";
     Logs, Browse, "Toggle Workspace Logs", "cmd-shift-l", "ctrl-shift-l";
     Terminal, Browse, "Toggle Terminal", "ctrl-`", "ctrl-`";

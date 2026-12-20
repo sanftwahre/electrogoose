@@ -1,8 +1,10 @@
 //! A focused settings page. Only appearance previews use the unsaved draft.
 mod editor;
-mod shortcut_file;
+mod json_file;
+mod providers;
 use editor::Editor;
-pub(crate) use shortcut_file::ShortcutFile;
+pub(crate) use json_file::JsonFile;
+pub(crate) type ShortcutFile = JsonFile;
 
 use super::*;
 use electro_goose::settings::{Appearance, Density, FontFamily, FontSize};
@@ -21,6 +23,7 @@ pub(super) fn family(settings: Settings, plex_available: bool) -> Option<&'stati
 pub(super) struct Preferences {
     pub draft: Settings,
     editor: Option<Editor>,
+    providers: Option<providers::Providers>,
     selected: usize,
     scroll: ScrollHandle,
     saving: bool,
@@ -56,7 +59,8 @@ impl ExplorerShell {
         self.preferences = Some(Preferences {
             draft: self.tabs.settings(),
             editor: None,
-            selected: 1, // Theme, directly below the shortcut editor link.
+            providers: None,
+            selected: 2, // Theme, directly below the shortcut editor link.
             scroll: ScrollHandle::new(),
             saving: false,
             error: None,
@@ -70,6 +74,11 @@ impl ExplorerShell {
             return;
         };
         if page.saving {
+            return;
+        }
+        if page.providers.take().is_some() {
+            self.settings_focus.focus(window);
+            cx.notify();
             return;
         }
         if page.editor.take().is_some_and(|editor| !editor.standalone) {
@@ -89,6 +98,10 @@ impl ExplorerShell {
             return;
         };
         if page.saving {
+            return;
+        }
+        if page.providers.is_some() {
+            self.save_providers(window, cx);
             return;
         }
         if page.editor.is_some() {
@@ -146,7 +159,11 @@ impl ExplorerShell {
         if let Some(editor) = &mut page.editor {
             editor.record();
             cx.notify();
+        } else if page.providers.is_some() {
+            self.save_providers(window, cx);
         } else if page.selected == 0 {
+            self.open_providers(window, cx);
+        } else if page.selected == 1 {
             self.open_shortcuts(window, cx);
         } else {
             self.save_settings(window, cx);
@@ -183,17 +200,28 @@ impl ExplorerShell {
             cx.notify();
             return;
         }
+        if page.providers.is_some() {
+            match key.key.as_str() {
+                "tab" if key.modifiers.shift => window.focus_prev(),
+                "tab" => window.focus_next(),
+                "s" if key.modifiers.secondary() => self.save_providers(window, cx),
+                _ => return,
+            }
+            cx.stop_propagation();
+            return;
+        }
         let rows = page.rows();
         match key.key.as_str() {
             "tab" | "up" | "down" => {
                 let backwards = key.key == "up" || (key.key == "tab" && key.modifiers.shift);
-                let count = rows.len() + 1;
+                let count = rows.len() + 2;
                 page.selected = (page.selected + if backwards { count - 1 } else { 1 }) % count;
                 page.scroll.scroll_to_item(page.selected);
             }
-            "right" | "space" if page.selected == 0 => self.open_shortcuts(window, cx),
-            "left" | "right" | "space" if page.selected > 0 => {
-                let row = &rows[page.selected - 1];
+            "right" | "space" if page.selected == 0 => self.open_providers(window, cx),
+            "right" | "space" if page.selected == 1 => self.open_shortcuts(window, cx),
+            "left" | "right" | "space" if page.selected > 1 => {
+                let row = &rows[page.selected - 2];
                 let count = row.labels.len().max(2);
                 let index = (row.index + if key.key == "left" { count - 1 } else { 1 }) % count;
                 (row.change)(&mut page.draft, index);
@@ -322,32 +350,50 @@ impl Preferences {
             .min_h_0()
             .px_4()
             .pb_4()
-            .child(
-                div()
-                    .id("edit-shortcuts")
-                    .debug_selector(|| "edit-shortcuts".into())
-                    .mt_3()
-                    .px_3()
-                    .py_2()
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .when(self.selected == 0, |el| {
-                        el.bg(t.selected).border_color(t.accent)
-                    })
-                    .when(self.selected != 0, |el| {
-                        el.hover(move |el| el.bg(t.elevated))
-                    })
-                    .child("Keyboard shortcuts")
-                    .child(div().text_color(t.active_dot).child("Customize…"))
-                    .on_click(cx.listener(|shell, _, w, cx| shell.open_shortcuts(w, cx))),
+            .children(
+                ["AI providers", "Keyboard shortcuts"]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, title)| {
+                        let id = if index == 0 {
+                            "edit-providers"
+                        } else {
+                            "edit-shortcuts"
+                        };
+                        div()
+                            .id(id)
+                            .debug_selector(move || id.to_owned())
+                            .mt_3()
+                            .px_3()
+                            .py_2()
+                            .rounded(px(8.))
+                            .cursor_pointer()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .border_1()
+                            .border_color(gpui::transparent_black())
+                            .when(self.selected == index, |el| {
+                                el.bg(t.selected).border_color(t.accent)
+                            })
+                            .hover(move |el| el.bg(t.elevated))
+                            .child(title)
+                            .child(div().text_color(t.active_dot).child(if index == 0 {
+                                "Configure…"
+                            } else {
+                                "Customize…"
+                            }))
+                            .on_click(cx.listener(move |shell, _, w, cx| {
+                                if index == 0 {
+                                    shell.open_providers(w, cx)
+                                } else {
+                                    shell.open_shortcuts(w, cx)
+                                }
+                            }))
+                    }),
             );
         for (number, row) in self.rows().into_iter().enumerate() {
-            let number = number + 1;
+            let number = number + 2;
             let selected = number == self.selected;
             let change = row.change;
             let title = row.title;
@@ -471,7 +517,16 @@ impl Preferences {
         focus: &FocusHandle,
         cx: &mut Context<ExplorerShell>,
     ) -> impl IntoElement + use<> {
-        let (title, path, hint, body, error, save_id) = if let Some(editor) = &self.editor {
+        let (title, path, hint, body, error, save_id) = if let Some(providers) = &self.providers {
+            (
+                "AI providers",
+                "~/.eg/ai.json",
+                "Tab to navigate · Enter to save",
+                providers.body(t, cx),
+                providers.error.clone(),
+                "save-providers",
+            )
+        } else if let Some(editor) = &self.editor {
             (
                 "Keyboard shortcuts",
                 "~/.eg/shortcuts.json",

@@ -121,6 +121,7 @@ impl ExplorerShell {
     pub(super) fn status_controls(&self, id: TabId, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         let open = self.files.log(id).is_some_and(|log| log.open);
+        let chat_open = self.chats.get(&id).is_some_and(|chat| chat.open);
         let terminal_open = self.terminals.get(&id).is_some_and(|t| t.open);
         let button =
             move |key: &'static str, icon: &'static str, label: &'static str, active: bool| {
@@ -151,6 +152,19 @@ impl ExplorerShell {
             .gap_1()
             .pl_2()
             .child(self.operations_button(id, cx))
+            .child(
+                button(
+                    "ai-chat",
+                    assets::AI_ICON,
+                    if chat_open {
+                        "Hide AI chat"
+                    } else {
+                        "Show AI chat"
+                    },
+                    chat_open,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| this.toggle_chat(id, window, cx))),
+            )
             .child(
                 button(
                     "logs",
@@ -216,6 +230,7 @@ mod tests {
         );
         for (key, control) in [
             ("operations-icon", "operations-1"),
+            ("ai-chat-icon", "ai-chat-1"),
             ("logs-icon", "logs-1"),
             ("terminal-icon", "terminal-1"),
         ] {
@@ -231,6 +246,8 @@ mod tests {
     fn status_icons_have_a_visible_color_before_hover() {
         let theme = Theme::default();
         for (key, path, active) in [
+            ("ai-chat", assets::AI_ICON, false),
+            ("ai-chat", assets::AI_ICON, true),
             ("logs", assets::LOGS_ICON, false),
             ("logs", assets::LOGS_ICON, true),
             ("terminal", assets::TERMINAL_ICON, false),

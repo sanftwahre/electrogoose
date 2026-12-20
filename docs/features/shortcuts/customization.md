@@ -1,7 +1,7 @@
 # Customize or troubleshoot shortcuts
 
 Open **Settings → Keyboard shortcuts** or search the palette for `keyboard`.
-The catalogue has 72 configurable commands, 57 with defaults and 15 available
+The catalogue has 73 configurable commands, 57 with defaults and 16 available
 by name until assigned.
 
 ## Edit a binding
@@ -16,7 +16,7 @@ by name until assigned.
 | Scope | Commands |
 | --- | --- |
 | Workspace layout | Next Workspace Across All Groups, Previous Workspace Across All Groups, Minimize Workspace, Choose Workspace Color, Save Workspaces, Open Workspaces, Reset Workspaces to One Home Folder |
-| Files and review | View Shelf, Clear Shelf, Compare Workspaces, Compare File Contents by SHA-256, Operation History |
+| Files and review | View Shelf, Clear Shelf, Compare Workspaces, Compare File Contents by SHA-256, Operation History, AI Chat |
 | Connections | Browse Saved Connections |
 | Media Mode | Choose Destination Folder, Toggle Filmstrip |
 

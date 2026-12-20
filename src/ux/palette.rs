@@ -478,6 +478,7 @@ fn command_icon(command: Command) -> &'static str {
         Find | FindNext | FindPrevious | Look => assets::SEARCH_ICON,
         Terminal => assets::TERMINAL_ICON,
         ConnectServer | Saved => assets::RECONNECT_ICON,
+        AiChat => assets::AI_ICON,
         History | Logs | Operations => assets::LOGS_ICON,
         SplitBelow => assets::SQUARE_HALF_BOTTOM_ICON,
         SplitRight | NarrowList | WidenList | TogglePreview => assets::SQUARE_HALF_ICON,

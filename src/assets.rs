@@ -28,6 +28,7 @@ pub const SPEAKER_SLASH_ICON: &str = "icons/phosphor/speaker-slash.svg";
 
 pub const GEAR_ICON: &str = "icons/explorer/gear.svg";
 pub const SEARCH_ICON: &str = "icons/explorer/search.svg";
+pub const AI_ICON: &str = "icons/phosphor/sparkle.svg";
 pub const LOGS_ICON: &str = "icons/explorer/logs.svg";
 pub const TERMINAL_ICON: &str = "icons/explorer/terminal.svg";
 pub const FOLDER_ICON: &str = "icons/explorer/folder.svg";
@@ -146,6 +147,9 @@ impl AssetSource for Assets {
             SEARCH_ICON => Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/explorer/search.svg"
             ))),
+            AI_ICON => Some(Cow::Borrowed(include_bytes!(
+                "../assets/icons/phosphor/sparkle.svg"
+            ))),
             LOGS_ICON => Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/explorer/logs.svg"
             ))),
@@ -229,6 +233,7 @@ impl AssetSource for Assets {
             vec![
                 GEAR_ICON.into(),
                 SEARCH_ICON.into(),
+                AI_ICON.into(),
                 LOGS_ICON.into(),
                 TERMINAL_ICON.into(),
                 FOLDER_ICON.into(),

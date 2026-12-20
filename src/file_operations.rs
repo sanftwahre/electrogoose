@@ -27,6 +27,13 @@ const QUEUE_CAPACITY: usize = 64;
 const CONCURRENT_OPERATIONS: usize = 2;
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Revalidate both identities on the mutation worker after preview and queueing.
+#[derive(Debug)]
+pub struct ExpectedFile {
+    pub directory: DirectoryIdentity,
+    pub file: FileIdentity,
+}
+
 /// Instructions owned by a queued filesystem operation.
 #[derive(Debug)]
 pub enum FileOperation {
@@ -203,6 +210,24 @@ impl FileOperationQueue {
         let (job, handle) = mutations::QueuedMutation::new(mutation);
         self.mutations.try_send(vec![job]).map_err(queue_error)?;
         Ok(handle)
+    }
+
+    /// Run a previewed batch, rejecting any file that changed after the scan.
+    pub fn submit_checked_mutations(
+        &self,
+        mutations: Vec<(FileMutation, ExpectedFile)>,
+    ) -> Result<Vec<MutationHandle>, OperationError> {
+        let slot = self.mutations.try_reserve().map_err(queue_error)?;
+        let (jobs, handles) = mutations
+            .into_iter()
+            .map(|(mutation, expected)| {
+                let (mut job, handle) = mutations::QueuedMutation::new(mutation);
+                job.expected = Some(expected);
+                (job, handle)
+            })
+            .unzip();
+        slot.send(jobs);
+        Ok(handles)
     }
 
     /// Enqueue an entire group in one slot. Each item runs in order and reports its own

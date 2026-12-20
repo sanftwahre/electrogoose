@@ -178,6 +178,7 @@ impl MutationHandle {
 }
 
 pub(super) struct QueuedMutation {
+    pub(super) expected: Option<super::ExpectedFile>,
     operation: FileMutation,
     reporter: Reporter,
     result: oneshot::Sender<Result<MutationOutcome, OperationError>>,
@@ -197,6 +198,7 @@ impl QueuedMutation {
         let (progress, progress_rx) = watch::channel(snapshot);
         let (result, result_rx) = oneshot::channel();
         let job = Self {
+            expected: None,
             operation,
             reporter: Reporter {
                 id,
@@ -269,6 +271,7 @@ pub(super) async fn run_queue(
 ) {
     while let Some(jobs) = receiver.recv().await {
         for QueuedMutation {
+            expected,
             operation,
             mut reporter,
             result,
@@ -278,6 +281,12 @@ pub(super) async fn run_queue(
             let progress = reporter.progress.clone();
             let history = history.clone();
             let outcome = task::spawn_blocking(move || {
+                if let Some(expected) = expected
+                    && let Err(error) = expected.verify(&operation)
+                {
+                    reporter.set_status(MutationStatus::Failed);
+                    return Err(error);
+                }
                 run_mutation(operation, &mut reporter, history.as_ref())
             })
             .await
@@ -288,6 +297,27 @@ pub(super) async fn run_queue(
             });
             let _ = result.send(outcome);
         }
+    }
+}
+
+impl super::ExpectedFile {
+    fn verify(&self, operation: &FileMutation) -> Result<(), OperationError> {
+        let path = match operation {
+            FileMutation::Trash { path } | FileMutation::Rename { source: path, .. } => path,
+            _ => return Err(OperationError::Cancelled),
+        };
+        let Some(parent) = path.parent() else {
+            return invalid_path(path, "missing parent");
+        };
+        let directory = at(fs::metadata(parent), parent, "recheck folder")?;
+        let file = at(fs::symlink_metadata(path), path, "recheck file")?;
+        if !file.is_file()
+            || self.directory != DirectoryIdentity::from_metadata(&directory)
+            || self.file != crate::media::FileIdentity::from_metadata(&file)
+        {
+            return invalid_path(path, "file or folder changed since preview");
+        }
+        Ok(())
     }
 }
 

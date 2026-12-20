@@ -924,6 +924,7 @@ impl ExplorerShell {
                     if self.palette.is_none()
                         && !self.files.dialog_open()
                         && !self.media.picker_open
+                        && !self.chat_focused(window, cx)
                         && !self.operations.open()
                     {
                         self.focus_workspace(copy.source_workspace, window, cx);

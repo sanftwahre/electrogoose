@@ -1,6 +1,7 @@
 //! Window-independent state for the explorer shell.
 
 pub mod archive;
+pub mod assistant;
 pub mod explorer;
 #[cfg(unix)]
 pub mod file_info;

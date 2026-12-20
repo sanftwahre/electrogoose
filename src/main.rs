@@ -3,6 +3,7 @@ mod address_bar;
 #[cfg(target_os = "macos")]
 mod app_icon;
 mod assets;
+mod chat;
 mod connection_dialog;
 mod explorer_view;
 mod file_actions;
@@ -127,6 +128,10 @@ struct ExplorerShell {
     previous_focus: Option<FocusHandle>,
     palette: Option<ux::Palette>,
     preferences: Option<settings_ui::Preferences>,
+    ai_config: electro_goose::assistant::Config,
+    ai_file: Option<settings_ui::JsonFile>,
+    chats: HashMap<TabId, chat::Chat>,
+    chat_session: u64,
     settings_file: Option<SettingsFile>,
     shortcuts: Shortcuts,
     shortcut_file: Option<settings_ui::ShortcutFile>,
@@ -180,6 +185,10 @@ impl ExplorerShell {
             previous_focus: None,
             palette: None,
             preferences: None,
+            ai_config: Default::default(),
+            ai_file: None,
+            chats: HashMap::new(),
+            chat_session: 0,
             settings_file: None,
             shortcuts: Shortcuts::default(),
             shortcut_file: None,
@@ -456,6 +465,7 @@ impl ExplorerShell {
         self.directory_loads.remove(&id);
         self.file_scrolls.remove(&id);
         self.terminals.remove(&id);
+        self.chats.remove(&id);
         self.files.close_tab(id);
         self.tabs.close(id);
     }
@@ -521,10 +531,11 @@ impl ExplorerShell {
             return;
         }
         self.files.dismiss_menu();
-        let terminal_focused = self
-            .terminals
-            .values()
-            .any(|term| term.focus.is_focused(window));
+        let panel_focused = self.chat_focused(window, cx)
+            || self
+                .terminals
+                .values()
+                .any(|term| term.focus.is_focused(window));
         let previous_tab = self.tabs.active_id();
         let find_focused = self.find_focused(window, cx);
         self.ux.record(command);
@@ -534,6 +545,11 @@ impl ExplorerShell {
             Command::Palette => self.open_palette(&OpenPalette, window, cx),
             Command::CopyWorkspace | Command::ChooseWorkspace => {
                 self.copy_to_workspace(command == Command::ChooseWorkspace, window, cx)
+            }
+            Command::AiChat => {
+                if let Some(tab) = previous_tab {
+                    self.toggle_chat(tab, window, cx);
+                }
             }
             Command::Operations => {
                 if let Some(tab) = previous_tab {
@@ -610,7 +626,7 @@ impl ExplorerShell {
             Command::ConnectServer => self.open_connection(None, window, cx),
             other => self.workspace_command(other, window, cx),
         }
-        if (terminal_focused || find_focused || self.address.is_some())
+        if (panel_focused || find_focused || self.address.is_some())
             && previous_tab != self.tabs.active_id()
         {
             self.address = None;
@@ -896,6 +912,7 @@ impl Render for ExplorerShell {
         }
         self.sync_folder_sizes(cx);
         self.sync_searches(window, cx);
+        self.sync_chats(cx);
         self.reveal_active_tab();
         self.advance_slides(window, cx);
         self.ux.thumbs.begin_frame();
@@ -2327,6 +2344,7 @@ fn main() {
     let mut settings_file = None;
     let mut shortcuts = Shortcuts::default();
     let mut shortcut_file = None;
+    let mut ai = None;
     let mut history = None;
     let mut window_placement = None;
     let mut window_state_path = None;
@@ -2342,6 +2360,10 @@ fn main() {
                     "Using default settings. Could not load {} · {error}",
                     directory.join("config.yml").display()
                 )),
+            }
+            match settings_ui::JsonFile::open_ai(&directory) {
+                Ok(loaded) => ai = Some(loaded),
+                Err(error) => storage_warnings.push(format!("Could not load ai.json · {error}")),
             }
             match settings_ui::ShortcutFile::open(&directory) {
                 Ok((file, loaded)) => {
@@ -2435,6 +2457,10 @@ fn main() {
                     );
                     if let Some(session) = restored {
                         session.apply(&mut shell, window, cx);
+                    }
+                    if let Some((file, config)) = ai {
+                        shell.ai_file = Some(file);
+                        shell.ai_config = config;
                     }
                     shell.journal = history;
                     shell.settings_file = settings_file;

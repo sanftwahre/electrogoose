@@ -272,8 +272,8 @@ pub(crate) fn apply_shortcuts(map: &Shortcuts, cx: &mut App) {
         ),
         KeyBinding::new("enter", Activate, Some("!WorkspaceCopy")),
         KeyBinding::new("escape", ClosePalette, Some("!WorkspaceCopy")),
-        KeyBinding::new("down", NextCommand, Some("!WorkspaceCopy")),
-        KeyBinding::new("up", PreviousCommand, Some("!WorkspaceCopy")),
+        KeyBinding::new("down", NextCommand, Some("!WorkspaceCopy && !Chat")),
+        KeyBinding::new("up", PreviousCommand, Some("!WorkspaceCopy && !Chat")),
     ]);
     fn bind(
         map: &Shortcuts,

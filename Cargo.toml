@@ -10,7 +10,7 @@ name = "electro_goose"
 
 [dependencies]
 async-channel = "2"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 config = { version = "0.15", default-features = false, features = ["yaml"] }
 flate2 = "1"
 gpui = "=0.2.2"
@@ -28,6 +28,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "time", "
 unicode-segmentation = "1"
 vt100 = "0.16"
 zeroize = "1.9.2"
+reqwest = { package = "zed-reqwest", version = "0.12.15-zed", default-features = false, features = ["rustls-tls-native-roots", "json"] }
 zip = { version = "8.6", default-features = false, features = ["deflate-flate2", "aes-crypto"] }
 
 [dev-dependencies]

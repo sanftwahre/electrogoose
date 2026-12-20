@@ -17,6 +17,7 @@ const EXPLORER_SHARE: f32 = 0.25;
 pub(super) enum Panel {
     Terminal,
     Logs,
+    Chat,
     Operations,
 }
 
@@ -25,6 +26,7 @@ impl Panel {
         match self {
             Self::Terminal => px(90.),
             Self::Logs => px(72.),
+            Self::Chat => px(156.),
             Self::Operations => px(120.),
         }
     }
@@ -37,7 +39,8 @@ pub(super) enum ResizeTarget {
     Panel {
         key: (TabId, Panel),
         available: Pixels,
-        sibling: Option<(Panel, Pixels)>,
+        above: Vec<(Panel, Pixels)>,
+        below: Vec<(Panel, Pixels)>,
     },
 }
 
@@ -116,26 +119,35 @@ impl Handle {
             ResizeTarget::Panel {
                 key,
                 available,
-                sibling,
+                above,
+                below,
             } => {
                 // A centered dialog grows equally in both directions.
                 let (id, panel) = *key;
                 let scale = if panel == Panel::Operations { 2. } else { 1. };
                 let desired = self.bounds.size.height - delta.y * scale;
-                // The logs are anchored below the terminal. Their divider can
-                // take space from the terminal once the explorer hits its limit.
-                let reserve = match sibling {
-                    Some((Panel::Logs, height)) => *height,
-                    Some((other, _)) => other.min_height().min(*available * 0.5),
-                    None => px(0.),
-                };
+                // Keep panels below the divider anchored. Grow into the explorer
+                // first, then shrink panels above, starting with the nearest.
+                let mut space = *available;
+                for &(other, height) in below {
+                    ux.panel_heights.insert((id, other), height);
+                    space -= height;
+                }
+                let share = space / (above.len() + 1) as f32;
+                let mut reserve = px(0.);
+                for &(other, _) in above {
+                    reserve += other.min_height().min(share);
+                }
                 let height = desired
                     .max(panel.min_height())
-                    .min((*available - reserve).max(px(0.)));
+                    .min((space - reserve).max(px(0.)));
                 ux.panel_heights.insert(*key, height);
-                if let Some((other, original)) = sibling {
-                    ux.panel_heights
-                        .insert((id, *other), (*original).min(*available - height));
+                space -= height;
+                for &(other, original) in above {
+                    reserve -= other.min_height().min(share);
+                    let keep = original.min(space - reserve).max(px(0.));
+                    ux.panel_heights.insert((id, other), keep);
+                    space -= keep;
                 }
             }
         }
@@ -247,6 +259,12 @@ impl ResizeHandles {
             panels.push(Panel::Logs);
             body = body.child(log.panel(id, theme, height(Panel::Logs, 170.)));
         }
+        if let Some(chat) = shell.chats.get(&id).filter(|chat| chat.open)
+            && let Some(tab) = shell.tabs.get(id)
+        {
+            panels.push(Panel::Chat);
+            body = body.child(chat.panel(tab, theme, height(Panel::Chat, 300.), cx));
+        }
         if panels.is_empty() {
             return body;
         }
@@ -260,16 +278,19 @@ impl ResizeHandles {
                 .map_or(px(0.), |row| row.bottom() - explorer.top());
             let available = (total * (1. - EXPLORER_SHARE)).floor();
             // Start from the actual sizes, including any flex shrink in a short group.
-            let visible = || panels.iter().copied().zip(rows);
-            for (panel, row) in visible() {
-                let sibling = visible()
-                    .find(|(other, _)| *other != panel)
-                    .map(|(other, bounds)| (other, bounds.size.height));
+            let visible: Vec<_> = panels
+                .iter()
+                .copied()
+                .zip(rows)
+                .map(|(panel, row)| (panel, row.size.height))
+                .collect();
+            for (index, (&panel, row)) in panels.iter().zip(rows).enumerate() {
                 handles.borrow_mut().push(Handle {
                     target: ResizeTarget::Panel {
                         key: (id, panel),
                         available,
-                        sibling,
+                        above: visible[..index].to_vec(),
+                        below: visible[index + 1..].to_vec(),
                     },
                     bounds: *row,
                     horizontal: false,
@@ -287,7 +308,8 @@ impl ResizeHandles {
                     target: ResizeTarget::Panel {
                         key: (id, Panel::Operations),
                         available: (window.viewport_size().height - px(32.)).max(px(0.)),
-                        sibling: None,
+                        above: Vec::new(),
+                        below: Vec::new(),
                     },
                     bounds: bounds.dilate(px(1.)),
                     horizontal: false,

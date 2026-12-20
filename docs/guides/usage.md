@@ -1,6 +1,6 @@
 # Using Elgo
 
-[Workspaces](#workspaces) · [Find](#find-files-and-folders) · [Settings](#configuration) · [File operations](#file-operations) · [SFTP](#remote-workspaces) · [Media Mode](#media-mode)
+[Workspaces](#workspaces) · [Find](#find-files-and-folders) · [Settings](#configuration) · [AI chat](#ai-chat) · [File operations](#file-operations) · [SFTP](#remote-workspaces) · [Media Mode](#media-mode)
 
 ## Workspaces
 
@@ -75,6 +75,76 @@ When idle, the status bar shows free space on the filesystem containing the
 current folder. For SSH workspaces, this requires the server's SFTP
 `statvfs@openssh.com` extension.
 
+### AI chat
+
+Click the sparkle next to **Operation history** in the workspace status bar,
+or choose **AI Chat** in the command palette. Chat opens above the status
+bar so you can keep browsing. Drag the top edge to resize it. Type in the
+field at the bottom and press Enter to send.
+
+Replies appear on the left and your messages on the right. Click a message
+to select it. Shift-click selects a range. Command-click (Ctrl-click on
+Windows and Linux) adds or removes individual messages. Press Command+C
+or Ctrl+C, or right-click a selected message, to copy. A single message
+copies as plain text. Multiple messages include speaker labels in chat order.
+
+From the draft, press Up to select the latest message. Use Up and Down to
+move, hold Shift to extend the selection, or press Command+A or Ctrl+A to
+select the conversation. Press Enter to return to your draft.
+
+Each workspace has its own conversation. Click the sparkle again or press
+Escape in chat to hide it. Reopening restores the conversation, draft and
+pending approvals. **Close** ends the conversation and discards unapproved
+proposals. Approved changes continue in **Operations**. Check **Logs** for
+individual failures.
+
+Try these requests in a local folder.
+
+- “How many files are in this folder?”
+- “Count all files from last month.”
+- “List PDFs including subfolders.”
+- “List all file types in this folder.”
+- “Including subfolders, which three file types used the most space last month? Only include types with at least two files.”
+- “Show the five largest files in my selection.”
+- “Rename selected files to Trip_001, Trip_002 and keep their extensions.”
+- “Delete only files created or modified between 2026-10-01 and 2026-10-31.”
+
+For a follow-up, try “List all MKV files” and then “Rename them to
+Episode_{nnn}{ext}”. Keep both requests in the same workspace. Changes to
+previous results require a complete list of up to 200 files. If the matching
+files change, list them again. For larger batches, specify the filter directly.
+
+Read-only scans can combine tools in order. Filter individual files by size,
+group by extension or containing folder, filter groups by count or total
+size, then rank by count or bytes. Groups include all matches, even when
+only the first 200 rows are shown. File types use the last filename extension
+and ignore ASCII case. Files without an extension have their own group.
+Try “Which of those takes the most space?” after listing types. To change
+files after an analysis, list the intended files directly first.
+
+Review the proposed filters and steps before **Approve scan**. For changes, review
+the names and destinations, then choose **Rename files**, **Move to Trash**
+or **Reject**. **Auto-accept** skips both reviews for this conversation.
+Models can misinterpret requests, so leave it off when a mistake would matter.
+Hiding chat keeps auto-accept active. Closing the chat, changing folders,
+changing hidden-file visibility or switching providers turns it off.
+
+Each request uses the workspace’s local folder and selection when you send
+it. Changing folders invalidates pending approvals. Changing the selection
+also invalidates proposals that use selected files. Scans include all pages
+and respect **Show hidden files**. Only regular files qualify.
+A date range includes both days in local time and defaults to
+modification time. Last month means the previous calendar month. Counts and
+sizes include all matches. Lists show up to 200 names. Only read operations
+can include subfolders. SFTP is unavailable in chat.
+
+Start a change with “Rename” or “Delete”. For renames, use a sample name or
+a pattern such as `Trip_{nnn}{ext}`. Numbers follow filename order.
+`{n}`, `{nn}` and `{nnn}` start at 1, 01 and 001. `{stem}` omits the
+extension, `{ext}` includes the dot and `{date}` uses the modification date.
+Narrow batches to at most 1,000 matching files. Conflicting names are
+never overwritten. Deletion uses macOS Trash and is unavailable elsewhere.
+
 ### Logs and terminal
 
 Drag the top edge of **Logs** or **Terminal** up or down to change its height.
@@ -127,6 +197,24 @@ the tree and skips traversal through symbolic links.
 Press **⌘ ,**, choose **Elgo → Settings…**, or search for **Open Settings**
 in the command palette. Use ↑ and ↓ to move between settings, ← and → to
 change a value, and Space to toggle a switch. Enter saves and Escape cancels.
+
+Open **AI providers**, choose **Local** or **Remote**, enter the API base URL
+and model ID, and save. Both profiles are kept in `~/.eg/ai.json`. Saving
+selects the visible profile. Set the optional bearer token in the environment
+of the Elgo process before launch. Keep credentials out of the URL.
+
+| Profile | Endpoint | Token variable |
+| --- | --- | --- |
+| Local | Loopback only. Defaults to LM Studio at `http://localhost:1234/v1` with `meta/muse-glimmer-1.5`. | `ELGO_LOCAL_API_KEY` |
+| Remote | HTTPS base URL including the API prefix, typically `/v1`. | `ELGO_REMOTE_API_KEY` |
+
+Local Muse Glimmer uses `/completions` to avoid an incompatible chat
+template. Other models need OpenAI-compatible `/chat/completions` and
+must return the requested JSON. Simple file type inventories run locally without a provider call. For other requests, the provider receives the message you type
+and, for follow-ups, the preceding successful read’s filters and steps, including any
+filename you specified.
+Elgo performs the scans and changes on your device. It does not send directory
+listings, file contents or operation results.
 
 Open **Keyboard shortcuts** at the top of Settings to search, reassign, clear
 or reset a binding. **Option + Command + K** on Mac or **Ctrl + Shift + K**

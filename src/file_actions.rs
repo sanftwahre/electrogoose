@@ -141,6 +141,7 @@ impl Transfer {
 }
 
 enum BatchOrigin {
+    Assistant(u64),
     InPlace,
     Paste { from: TabId, cut: bool },
     Drop(TabId),
@@ -847,6 +848,27 @@ impl ExplorerShell {
         }
     }
 
+    pub(super) fn submit_assistant_batch(
+        &mut self,
+        tab: TabId,
+        session: u64,
+        changes: Vec<(FileMutation, electro_goose::file_operations::ExpectedFile)>,
+        cx: &mut Context<Self>,
+    ) {
+        let details = changes
+            .iter()
+            .map(|(mutation, _)| MutationDetails::new(mutation))
+            .collect();
+        let operations = self.file_operations.submit_checked_mutations(changes);
+        self.track_batch(
+            tab,
+            details,
+            operations,
+            BatchOrigin::Assistant(session),
+            cx,
+        );
+    }
+
     // Direct workspace copies keep focus on the source. Report failures there
     // even when the receiving tab isn't visible.
     fn submit_batch(
@@ -856,14 +878,33 @@ impl ExplorerShell {
         origin: BatchOrigin,
         cx: &mut Context<Self>,
     ) {
+        let details = mutations.iter().map(MutationDetails::new).collect();
+        let operations = self.file_operations.submit_mutations(mutations);
+        self.track_batch(tab, details, operations, origin, cx);
+    }
+
+    fn track_batch(
+        &mut self,
+        tab: TabId,
+        details: Vec<MutationDetails>,
+        operations: Result<Vec<electro_goose::file_operations::MutationHandle>, OperationError>,
+        origin: BatchOrigin,
+        cx: &mut Context<Self>,
+    ) {
+        let assistant = match origin {
+            BatchOrigin::Assistant(session) => Some(session),
+            _ => None,
+        };
         let report_to = match origin {
             BatchOrigin::WorkspaceCopy(id) => Some(id),
             _ => None,
         };
-        let details: Vec<_> = mutations.iter().map(MutationDetails::new).collect();
-        let operations = match self.file_operations.submit_mutations(mutations) {
+        let operations = match operations {
             Ok(operations) => operations,
             Err(error) => {
+                if let Some(session) = assistant {
+                    self.finish_chat_batch(tab, session, error.to_string());
+                }
                 self.file_message(report_to.unwrap_or(tab), error.to_string(), cx);
                 return;
             }
@@ -889,9 +930,9 @@ impl ExplorerShell {
         let key = crate::operations::Key::Local(id);
         let initial = batch_progress(first, operation.progress(), 1, total);
         self.files.log_mut(tab).push(initial.clone());
-        let transfer = !matches!(origin, BatchOrigin::InPlace);
+        let transfer = !matches!(origin, BatchOrigin::InPlace | BatchOrigin::Assistant(_));
         let mut source_tabs = match origin {
-            BatchOrigin::InPlace => vec![],
+            BatchOrigin::InPlace | BatchOrigin::Assistant(_) => vec![],
             BatchOrigin::Paste { from, .. }
             | BatchOrigin::Drop(from)
             | BatchOrigin::WorkspaceCopy(from) => vec![from],
@@ -1055,6 +1096,9 @@ impl ExplorerShell {
                     this.refresh_local_arrivals(id, &arrivals, cx);
                 }
                 this.operations.finish(key, message.clone());
+                if let Some(session) = assistant {
+                    this.finish_chat_batch(tab, session, message.clone());
+                }
                 for id in [Some(tab), report_to].into_iter().flatten() {
                     if let Some(status) = this.files.status.get_mut(&id) {
                         if total > 1 {

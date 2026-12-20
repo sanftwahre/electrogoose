@@ -29,6 +29,11 @@ Run `cargo test --lib --bins` for unit tests without Docker, or
 On macOS, run `cargo test --bin elgo ssh_terminal -- --ignored` to
 exercise the integrated terminal against a disposable SSH server in Docker.
 
+Run `cargo test --locked --lib --bins muse_glimmer -- --ignored` with LM Studio
+serving `meta/muse-glimmer-1.5` on localhost port 1234 to check the file
+assistant. The macOS GPUI test approves a rename in a temporary folder.
+The regular chat test uses a loopback mock provider and needs socket access.
+
 ## Local test results
 
 The [README](../../README.md) test count and line coverage are a local
