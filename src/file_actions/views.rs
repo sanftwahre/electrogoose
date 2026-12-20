@@ -118,16 +118,40 @@ fn path_row(index: usize, path: gpui::SharedString, theme: Theme) -> Stateful<Di
         })
 }
 
+fn local_delete_paths(paths: &[PathBuf], theme: Theme) -> Stateful<Div> {
+    delete_paths(
+        paths.iter().map(|path| {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            (
+                name.to_string_lossy().into_owned(),
+                path.display().to_string(),
+            )
+        }),
+        theme,
+    )
+}
+
 fn remote_delete_paths(entries: &[RemoteEntry], theme: Theme) -> Stateful<Div> {
-    path_list(theme).children(entries.iter().enumerate().map(|(index, entry)| {
-        let path = String::from_utf8_lossy(entry.path.as_bytes()).into_owned();
+    delete_paths(
+        entries.iter().map(|entry| {
+            (
+                String::from_utf8_lossy(&entry.name).into_owned(),
+                String::from_utf8_lossy(entry.path.as_bytes()).into_owned(),
+            )
+        }),
+        theme,
+    )
+}
+
+fn delete_paths(items: impl Iterator<Item = (String, String)>, theme: Theme) -> Stateful<Div> {
+    path_list(theme).children(items.enumerate().map(|(index, (name, path))| {
         path_row(index, path.into(), theme)
             .w_full()
             .whitespace_normal()
             .text_color(theme.text)
             .py_1()
             .when(index > 0, |row| row.border_t_1().border_color(theme.border))
-            .child(String::from_utf8_lossy(&entry.name).into_owned())
+            .child(name)
     }))
 }
 
@@ -166,12 +190,7 @@ pub(crate) fn render_file_dialog(
         ),
         DialogTarget::Delete(paths) => {
             let count = selected_items(paths.len());
-            let paths = path_list(theme).children(
-                paths
-                    .iter()
-                    .enumerate()
-                    .map(|(index, path)| local_row(index, path)),
-            );
+            let paths = local_delete_paths(paths, theme);
             if cfg!(target_os = "macos") {
                 (
                     format!("Move {count} to Trash?"),
@@ -268,14 +287,29 @@ mod tests {
     use electro_goose::remote_workspace::{EntryKind, RemotePath};
     use std::{cell::RefCell, time::Duration};
 
-    struct DeleteList(Vec<RemoteEntry>);
+    enum DeleteList {
+        Local(Vec<PathBuf>),
+        Remote(Vec<RemoteEntry>),
+    }
 
     impl Render for DeleteList {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .w(px(220.))
-                .child(remote_delete_paths(&self.0, Theme::default()))
+            div().w(px(220.)).child(match self {
+                Self::Local(paths) => local_delete_paths(paths, Theme::default()),
+                Self::Remote(entries) => remote_delete_paths(entries, Theme::default()),
+            })
         }
+    }
+
+    #[gpui::test]
+    fn local_delete_wraps_names_and_shows_full_path_on_hover(cx: &mut gpui::TestAppContext) {
+        let parent = PathBuf::from("/archive".repeat(20));
+        let paths = vec![
+            parent.join("Zürich.jpg"),
+            parent.join(format!("{}.jpg", "W".repeat(100))),
+        ];
+        let expected = paths[0].display().to_string();
+        check_delete_list(cx, DeleteList::Local(paths), expected);
     }
 
     #[gpui::test]
@@ -297,6 +331,10 @@ mod tests {
             entry(&format!("{}.jpg", "W".repeat(100))),
         ];
         let expected = String::from_utf8_lossy(entries[0].path.as_bytes()).into_owned();
+        check_delete_list(cx, DeleteList::Remote(entries), expected);
+    }
+
+    fn check_delete_list(cx: &mut gpui::TestAppContext, list: DeleteList, expected: String) {
         let tooltip = Rc::new(RefCell::new(String::new()));
         let captured = tooltip.clone();
         let _observer = cx.update(|cx| {
@@ -304,7 +342,7 @@ mod tests {
                 *captured.borrow_mut() = tip.text.to_string();
             })
         });
-        let (_, cx) = cx.add_window_view(|_, _| DeleteList(entries));
+        let (_, cx) = cx.add_window_view(|_, _| list);
         cx.run_until_parked();
         let short = cx.debug_bounds("file-dialog-path-0").unwrap();
         let long = cx.debug_bounds("file-dialog-path-1").unwrap();
