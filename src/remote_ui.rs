@@ -902,6 +902,7 @@ impl ExplorerShell {
                 endpoint,
                 fingerprint,
                 sources,
+                self.tabs.settings().sftp_upload_batch_size,
                 progress,
             ),
         );

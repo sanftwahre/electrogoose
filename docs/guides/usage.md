@@ -261,6 +261,7 @@ folder_covers: false
 font_family: plex # plex, system or mono
 font_size: medium # small, medium or large
 video_json: true
+sftp_upload_batch_size: 5 # 1 to 8
 ```
 
 ### Save and restore a layout
@@ -456,6 +457,11 @@ writer may change at the same time.
 
 ### Manage transfers
 
+Elgo uploads up to five files together, including files inside a folder.
+Change **Settings → Transfers → SFTP upload batch size** for future uploads.
+Choose **1** to upload sequentially. The server may allow fewer simultaneous
+uploads. Each file still finishes its own disk sync before publication.
+
 Open **Operations** to see a row for each selected file or folder. The footer
 shows bytes transferred, total size, and the number of completed items. If a
 size is unknown, such as for a folder still being copied, the footer shows
@@ -465,8 +471,8 @@ starts or you clear history.
 Use the **•••** menu at the end of a transfer row to control that file or folder.
 
 - **Pause** and **Resume** keep the current position. A request already in
-  flight can finish. Each batch runs in order, so later rows wait when the
-  worker reaches a paused item.
+  flight can finish. Other uploads in the same batch can finish too. The next
+  batch waits until you resume or cancel the paused item.
 - **Cancel** stops just that item. The batch continues with the next row.
 - **Retry** starts a failed, cancelled, or conflicting item again after its
   batch finishes. It uses the original paths and requires the original SSH
@@ -483,7 +489,7 @@ it or retry the whole folder under a fresh name. A failed or cancelled folder
 download can leave a local staging directory.
 
 On servers that support disk sync, **Syncing to disk on server** means all
-bytes for the current file have arrived. Elgo waits up to five minutes for the
+bytes for at least one file have arrived. Elgo waits up to five minutes for the
 server to confirm the sync before making that file visible under its final name.
 
 Open workspace **Logs** with **Command + Shift + L** on macOS. Elgo also appends

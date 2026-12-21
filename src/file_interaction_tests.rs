@@ -1323,6 +1323,20 @@ fn settings_preview_cancel_and_save(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("cmd-shift-p s e t t i n g s enter");
     cx.simulate_resize(size(px(480.), px(360.)));
     cx.simulate_keystrokes("down down right down down space");
+    cx.simulate_keystrokes("down down down down down down right");
+    cx.run_until_parked();
+    cx.cx.read(|cx| {
+        assert_eq!(
+            view.read(cx)
+                .preferences
+                .as_ref()
+                .unwrap()
+                .draft
+                .sftp_upload_batch_size,
+            6
+        );
+    });
+    click(cx, "SFTP upload batch size-2", Modifiers::none());
     let save = cx.debug_bounds("save-settings").unwrap();
     assert!(save.bottom() <= px(360.));
     cx.simulate_click(save.center(), Modifiers::none());
@@ -1330,6 +1344,7 @@ fn settings_preview_cancel_and_save(cx: &mut TestAppContext) {
     let saved = Settings::load(path).unwrap();
     assert_eq!(saved.font_size, electro_goose::settings::FontSize::Large);
     assert!(saved.show_hidden_files);
+    assert_eq!(saved.sftp_upload_batch_size, 3);
     cx.cx
         .read(|cx| assert!(!view.read(cx).tabs.active().unwrap().explorer.show_hidden));
     cx.simulate_keystrokes("cmd-t");

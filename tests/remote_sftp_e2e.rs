@@ -256,6 +256,44 @@ fn ssh_server_browse_and_file_transfer() {
                 .iter()
                 .any(|entry| entry.filename.as_bytes() == format!("{unique}-changed").as_bytes())
         );
+        // Pause on the first acknowledged byte. Five private stages should
+        // coexist, with the final two files still queued until resume.
+        {
+            let local = fixture.path().join("batched");
+            fs::create_dir(&local).unwrap();
+            for index in 0..7 {
+                fs::write(local.join(index.to_string()), [index]).unwrap();
+            }
+            let identity = electro_goose::media::DirectoryIdentity::from_metadata(&fs::metadata(&local).unwrap());
+            let mut batched = request.clone();
+            batched.source = local;
+            batched.remote_name = b"batched".to_vec();
+            let control = TransferControl::default();
+            let total = std::cell::Cell::new(0);
+            let transfer = upload_directory(&session, batched, identity, &recovery, control.clone(), |offset| {
+                assert!(offset > total.replace(offset));
+                if offset == 1 { control.pause(); }
+            });
+            let observe = async {
+                loop {
+                    if control.is_paused() {
+                        let entries = session.list_directory(b"/upload/batched".to_vec(), 10).await.unwrap();
+                        if entries.len() >= 5 {
+                            assert_eq!(entries.len(), 5);
+                            assert!(entries.iter().all(|f| f.filename.as_bytes().starts_with(b".electro-goose-copy-")));
+                            control.resume();
+                            break;
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                }
+            };
+            let (result, ()) = tokio::join!(transfer, async { tokio::time::timeout(Duration::from_secs(15), observe).await.unwrap() });
+            let result = result.unwrap();
+            assert!(result.incomplete.is_none(), "{result:?}");
+            assert_eq!(result.copied_files, 7);
+            assert_eq!(total.get(), 7);
+        }
         let transferred = std::cell::Cell::new(0);
         let track = |offset| assert!(offset > transferred.replace(offset));
         // Leave one transfer channel alongside the main session and other

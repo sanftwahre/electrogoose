@@ -61,6 +61,7 @@ pub struct Settings {
     pub density: Density,
     pub reduce_motion: bool,
     pub folder_covers: bool,
+    pub sftp_upload_batch_size: usize,
 }
 
 impl Default for Settings {
@@ -76,6 +77,7 @@ impl Default for Settings {
             density: Density::default(),
             reduce_motion: false,
             folder_covers: false,
+            sftp_upload_batch_size: 5,
         }
     }
 }
@@ -115,7 +117,7 @@ impl Settings {
     }
 
     fn yaml(self) -> io::Result<String> {
-        // The flat schema contains only booleans and string enums. JSON scalar
+        // The flat schema contains only scalars. JSON scalar
         // quoting is valid YAML and keeps the config editable line by line.
         let values = serde_json::to_value(self)?;
         let fields = values.as_object().ok_or(io::ErrorKind::InvalidData)?;
@@ -147,11 +149,17 @@ impl SettingsFile {
             Err(error) => return Err(error),
         };
         // Read through Path first so a non-UTF-8 home path also works.
-        let settings = Config::builder()
+        let settings: Settings = Config::builder()
             .add_source(File::from_str(&contents, FileFormat::Yaml))
             .build()
             .and_then(Config::try_deserialize)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        if !(1..=8).contains(&settings.sftp_upload_batch_size) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "sftp_upload_batch_size must be between 1 and 8",
+            ));
+        }
         Ok((Self { path, contents }, settings))
     }
 
@@ -178,6 +186,22 @@ impl SettingsFile {
 mod tests {
     use super::*;
     use crate::Tabs;
+
+    #[test]
+    fn upload_batches_default_to_five_and_validate_saved_sizes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+        fs::write(&path, "show_hidden_files: true\n").unwrap();
+        let (file, mut settings) = SettingsFile::open(directory.path()).unwrap();
+        assert_eq!(settings.sftp_upload_batch_size, 5);
+        settings.sftp_upload_batch_size = 3;
+        file.save(settings).unwrap();
+        assert_eq!(Settings::load(directory.path()).unwrap(), settings);
+        for invalid in [0, 9] {
+            fs::write(&path, format!("sftp_upload_batch_size: {invalid}")).unwrap();
+            assert!(Settings::load(directory.path()).is_err());
+        }
+    }
 
     #[test]
     fn seeds_defaults_and_applies_user_config_to_each_new_workspace() {

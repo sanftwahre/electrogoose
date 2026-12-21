@@ -258,32 +258,55 @@ pub async fn upload_file(
     control: impl Into<TransferControl>,
     progress: impl UploadProgress,
 ) -> io::Result<UploadStatus> {
-    let control = control.into();
-    if !request.remote_directory.starts_with(b"/")
-        || request.remote_directory.contains(&0)
-        || !component(&request.remote_name)
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "invalid remote destination",
-        ));
-    }
     let channel = upload_channel(session, "hardlink@openssh.com").await?;
-    upload_file_on(
-        &channel,
-        request,
-        expected_source,
-        recovery_directory,
-        control,
-        &progress,
-        Publication::New { base: 0 },
-    )
-    .await
+    channel
+        .upload(
+            request,
+            expected_source,
+            recovery_directory,
+            control.into(),
+            progress,
+        )
+        .await
 }
 
-// One initialized channel for the whole tree, including every regular file.
-// Opening per-file subsystems can exhaust the server's SSH session limit.
-struct UploadChannel {
+/// Keep a bounded set of subsystems for one copy operation. A server can
+/// block a whole subsystem during fsync, so each active file gets its own.
+pub struct UploadBatch<'a> {
+    session: &'a RemoteSession,
+    channels: Vec<UploadChannel>,
+    limit: usize,
+}
+
+impl<'a> UploadBatch<'a> {
+    pub fn new(session: &'a RemoteSession, limit: usize) -> Self {
+        Self {
+            session,
+            channels: Vec::new(),
+            limit: limit.clamp(1, 8),
+        }
+    }
+
+    pub async fn channels(&mut self, files: usize) -> io::Result<&[UploadChannel]> {
+        let wanted = files.min(self.limit);
+        while self.channels.len() < wanted {
+            match upload_channel(self.session, "hardlink@openssh.com").await {
+                Ok(channel) => self.channels.push(channel),
+                Err(error) if self.channels.is_empty() => return Err(error),
+                // Other readers can occupy the remaining SSH session slots.
+                // Continue on the available channels without replaying any file.
+                Err(_) => {
+                    self.limit = self.channels.len();
+                    break;
+                }
+            }
+        }
+        Ok(&self.channels[..wanted.min(self.channels.len())])
+    }
+}
+
+/// A reusable, dedicated SFTP subsystem for one file at a time.
+pub struct UploadChannel {
     sftp: RawSftpSession,
     fsync: bool,
 }
@@ -295,6 +318,35 @@ enum SyncError {
 }
 
 impl UploadChannel {
+    pub async fn upload(
+        &self,
+        request: UploadRequest,
+        expected_source: FileIdentity,
+        recovery_directory: &Path,
+        control: TransferControl,
+        progress: impl UploadProgress,
+    ) -> io::Result<UploadStatus> {
+        if !request.remote_directory.starts_with(b"/")
+            || request.remote_directory.contains(&0)
+            || !component(&request.remote_name)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid remote destination",
+            ));
+        }
+        upload_file_on(
+            self,
+            request,
+            expected_source,
+            recovery_directory,
+            control,
+            &progress,
+            Publication::New,
+        )
+        .await
+    }
+
     fn new(sftp: RawSftpSession, fsync: bool) -> Self {
         // russh-sftp also enforces its own 10-second default. Only this
         // dedicated channel needs the longer ceiling. The ordinary requests
@@ -349,9 +401,7 @@ async fn upload_channel(session: &RemoteSession, extension: &str) -> io::Result<
 }
 
 enum Publication<'a> {
-    New {
-        base: u64,
-    },
+    New,
     Edit {
         original: &'a edit::Baseline,
         snapshot: &'a Path,
@@ -369,9 +419,9 @@ async fn upload_file_on(
 ) -> io::Result<UploadStatus> {
     // The recovery record points to the working copy even when the upload
     // reads a short-lived snapshot of a particular save.
-    let (base, source_path) = match publication {
-        Publication::New { base } => (base, request.source.clone()),
-        Publication::Edit { snapshot, .. } => (0, snapshot.to_owned()),
+    let source_path = match publication {
+        Publication::New => request.source.clone(),
+        Publication::Edit { snapshot, .. } => snapshot.to_owned(),
     };
     let sftp = &channel.sftp;
     let canonical_directory = rpc(sftp.realpath(request.remote_directory.clone()))
@@ -452,7 +502,7 @@ async fn upload_file_on(
     let attributes = FileAttributes {
         // The private staging directory protects the file until publication.
         permissions: Some(match publication {
-            Publication::New { .. } => 0o644,
+            Publication::New => 0o644,
             Publication::Edit { .. } => 0o600,
         }),
         ..Default::default()
@@ -530,7 +580,7 @@ async fn upload_file_on(
             );
         }
         offset += count;
-        progress.bytes(base.saturating_add(offset));
+        progress.bytes(offset);
     }
     let expected_length = initial.len();
     use std::os::unix::fs::MetadataExt;
@@ -661,7 +711,7 @@ async fn upload_file_on(
     }
     let publish = async {
         match publication {
-            Publication::New { .. } => sftp.hardlink(staged_file.clone(), target.clone()).await,
+            Publication::New => sftp.hardlink(staged_file.clone(), target.clone()).await,
             Publication::Edit { .. } => {
                 sftp.posix_rename(staged_file.clone(), target.clone()).await
             }
@@ -679,7 +729,7 @@ async fn upload_file_on(
                     | russh_sftp::protocol::StatusCode::ConnectionLost
             ) =>
         {
-            if matches!(publication, Publication::New { .. })
+            if matches!(publication, Publication::New)
                 && status.status_code == russh_sftp::protocol::StatusCode::Failure
                 && rpc(sftp.lstat(target)).await.is_ok()
             {
@@ -709,7 +759,7 @@ async fn upload_file_on(
         }
     }
     let cleanup = async {
-        if matches!(publication, Publication::New { .. }) {
+        if matches!(publication, Publication::New) {
             record(&journal, &state, "removing_stage_file")
                 .await
                 .map_err(|e| e.to_string())?;
@@ -1456,166 +1506,249 @@ pub async fn upload_directory(
     control: impl Into<TransferControl>,
     progress: impl UploadProgress,
 ) -> io::Result<FolderUploadResult> {
-    let control = control.into();
-    use rustix::fs::{self as unix, Mode, OFlags};
-    if control.checkpoint().await {
-        return Ok(FolderUploadResult {
-            copied_files: 0,
-            created_directories: 0,
-            skipped_entries: 0,
-            incomplete: Some(FolderUploadIssue::Cancelled),
-            warnings: Vec::new(),
-        });
-    }
-    let channel = upload_channel(session, "hardlink@openssh.com").await?;
-    let path = request.source.clone();
-    let root = tokio::task::spawn_blocking(move || {
-        let directory = unix::open(
-            path,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(|e| io::Error::other(format!("open local folder: {}", io::Error::from(e))))?;
-        let metadata = File::from(directory.try_clone()?).metadata()?;
-        if crate::media::DirectoryIdentity::from_metadata(&metadata) != expected_source {
-            return Err(io::Error::other("source directory changed before upload"));
-        }
-        Ok::<_, io::Error>(directory)
-    })
+    UploadBatch::new(
+        session,
+        crate::settings::Settings::default().sftp_upload_batch_size,
+    )
+    .directory(
+        request,
+        expected_source,
+        recovery_directory,
+        control.into(),
+        progress,
+    )
     .await
-    .map_err(io::Error::other)??;
-    if control.checkpoint().await {
-        return Ok(FolderUploadResult {
-            copied_files: 0,
-            created_directories: 0,
-            skipped_entries: 0,
-            incomplete: Some(FolderUploadIssue::Cancelled),
-            warnings: Vec::new(),
-        });
+}
+
+#[derive(Default)]
+struct FolderMeter {
+    bytes: std::sync::atomic::AtomicU64,
+    syncing: std::sync::atomic::AtomicUsize,
+}
+
+struct ChildMeter<'a, P> {
+    total: &'a FolderMeter,
+    progress: &'a P,
+    offset: std::sync::atomic::AtomicU64,
+}
+
+// All child futures are polled together in the same task. Only the totals
+// are shared, and callbacks receive cumulative offsets for the whole tree.
+impl<P: UploadProgress> UploadProgress for ChildMeter<'_, P> {
+    fn bytes(&self, bytes: u64) {
+        let delta = bytes - self.offset.swap(bytes, Ordering::Relaxed);
+        let previous = self.total.bytes.fetch_add(delta, Ordering::Relaxed);
+        self.progress.bytes(previous + delta);
     }
-    let (remote_root, warning) =
-        make_remote_directory(&channel.sftp, &request, recovery_directory).await?;
-    let mut outcome = FolderUploadResult {
-        copied_files: 0,
-        created_directories: 1,
-        skipped_entries: 0,
-        incomplete: None,
-        warnings: warning.into_iter().collect(),
-    };
-    let mut queue =
-        std::collections::VecDeque::from([(root, request.source.clone(), remote_root, 0usize)]);
-    let mut transferred = 0u64;
-    let mut visited = 0usize;
-    while let Some((directory, local, remote, depth)) = queue.pop_front() {
-        if control.checkpoint().await {
-            outcome.incomplete = Some(FolderUploadIssue::Cancelled);
-            break;
+
+    fn syncing(&self, active: bool) {
+        let count = &self.total.syncing;
+        if active && count.fetch_add(1, Ordering::Relaxed) == 0 {
+            self.progress.syncing(true);
+        } else if !active && count.fetch_sub(1, Ordering::Relaxed) == 1 {
+            self.progress.syncing(false);
         }
-        let remaining = 10000usize.saturating_sub(visited);
-        let entries =
-            tokio::task::spawn_blocking(move || list_local_directory(&directory, remaining))
-                .await
-                .map_err(io::Error::other)
-                .and_then(|result| result);
-        let entries = match entries {
-            Ok(entries) => entries,
-            Err(error) => {
-                outcome.incomplete = Some(FolderUploadIssue::Failed(format!(
-                    "scan local folder {}: {error}",
-                    local.display()
-                )));
-                break;
+    }
+}
+
+impl UploadBatch<'_> {
+    pub async fn directory(
+        &mut self,
+        request: UploadRequest,
+        expected_source: crate::media::DirectoryIdentity,
+        recovery_directory: &Path,
+        control: TransferControl,
+        progress: impl UploadProgress,
+    ) -> io::Result<FolderUploadResult> {
+        use rustix::fs::{self as unix, Mode, OFlags};
+        if control.checkpoint().await {
+            return Ok(FolderUploadResult {
+                copied_files: 0,
+                created_directories: 0,
+                skipped_entries: 0,
+                incomplete: Some(FolderUploadIssue::Cancelled),
+                warnings: Vec::new(),
+            });
+        }
+        self.channels(1).await?;
+        let path = request.source.clone();
+        let root = tokio::task::spawn_blocking(move || {
+            let directory = unix::open(
+                path,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|e| io::Error::other(format!("open local folder: {}", io::Error::from(e))))?;
+            let metadata = File::from(directory.try_clone()?).metadata()?;
+            if crate::media::DirectoryIdentity::from_metadata(&metadata) != expected_source {
+                return Err(io::Error::other("source directory changed before upload"));
             }
+            Ok::<_, io::Error>(directory)
+        })
+        .await
+        .map_err(io::Error::other)??;
+        if control.checkpoint().await {
+            return Ok(FolderUploadResult {
+                copied_files: 0,
+                created_directories: 0,
+                skipped_entries: 0,
+                incomplete: Some(FolderUploadIssue::Cancelled),
+                warnings: Vec::new(),
+            });
+        }
+        let (remote_root, warning) =
+            make_remote_directory(&self.channels[0].sftp, &request, recovery_directory).await?;
+        let mut outcome = FolderUploadResult {
+            copied_files: 0,
+            created_directories: 1,
+            skipped_entries: 0,
+            incomplete: None,
+            warnings: warning.into_iter().collect(),
         };
-        visited += entries.len();
-        for entry in entries {
+        let mut queue =
+            std::collections::VecDeque::from([(root, request.source.clone(), remote_root, 0usize)]);
+        let total = FolderMeter::default();
+        let mut visited = 0usize;
+        while let Some((directory, local, remote, depth)) = queue.pop_front() {
             if control.checkpoint().await {
                 outcome.incomplete = Some(FolderUploadIssue::Cancelled);
                 break;
             }
-            match entry {
-                LocalChild::Skipped => outcome.skipped_entries += 1,
-                LocalChild::Directory { name, fd } => {
-                    let mut child = request.clone();
-                    child.source = local.join(std::ffi::OsStr::from_bytes(&name));
-                    child.remote_directory = remote.clone();
-                    child.remote_name = name;
-                    if depth >= 128 || queue.len() >= 256 {
-                        let reason = if depth >= 128 {
-                            "folder depth limit exceeded"
-                        } else {
-                            "too many pending source directories"
-                        };
-                        outcome.incomplete = Some(FolderUploadIssue::Failed(format!(
-                            "{}: {reason}",
-                            child.source.display()
-                        )));
-                        break;
-                    }
-                    match make_remote_directory(&channel.sftp, &child, recovery_directory).await {
-                        Ok((target, warning)) => {
-                            outcome.created_directories += 1;
-                            outcome.warnings.extend(warning);
-                            queue.push_back((fd, child.source, target, depth + 1));
-                        }
-                        Err(error) => {
+            let remaining = 10000usize.saturating_sub(visited);
+            let entries =
+                tokio::task::spawn_blocking(move || list_local_directory(&directory, remaining))
+                    .await
+                    .map_err(io::Error::other)
+                    .and_then(|result| result);
+            let entries = match entries {
+                Ok(entries) => entries,
+                Err(error) => {
+                    outcome.incomplete = Some(FolderUploadIssue::Failed(format!(
+                        "scan local folder {}: {error}",
+                        local.display()
+                    )));
+                    break;
+                }
+            };
+            visited += entries.len();
+            let mut files = Vec::new();
+            for entry in entries {
+                if control.checkpoint().await {
+                    outcome.incomplete = Some(FolderUploadIssue::Cancelled);
+                    break;
+                }
+                match entry {
+                    LocalChild::Skipped => outcome.skipped_entries += 1,
+                    LocalChild::Directory { name, fd } => {
+                        let mut child = request.clone();
+                        child.source = local.join(std::ffi::OsStr::from_bytes(&name));
+                        child.remote_directory = remote.clone();
+                        child.remote_name = name;
+                        if depth >= 128 || queue.len() >= 256 {
+                            let reason = if depth >= 128 {
+                                "folder depth limit exceeded"
+                            } else {
+                                "too many pending source directories"
+                            };
                             outcome.incomplete = Some(FolderUploadIssue::Failed(format!(
-                                "{}: {error}",
+                                "{}: {reason}",
                                 child.source.display()
                             )));
                             break;
                         }
+                        match make_remote_directory(
+                            &self.channels[0].sftp,
+                            &child,
+                            recovery_directory,
+                        )
+                        .await
+                        {
+                            Ok((target, warning)) => {
+                                outcome.created_directories += 1;
+                                outcome.warnings.extend(warning);
+                                queue.push_back((fd, child.source, target, depth + 1));
+                            }
+                            Err(error) => {
+                                outcome.incomplete = Some(FolderUploadIssue::Failed(format!(
+                                    "{}: {error}",
+                                    child.source.display()
+                                )));
+                                break;
+                            }
+                        }
+                    }
+                    LocalChild::File { name, identity } => {
+                        let mut child = request.clone();
+                        child.source = local.join(std::ffi::OsStr::from_bytes(&name));
+                        child.remote_directory = remote.clone();
+                        child.remote_name = name;
+                        files.push((child, identity));
                     }
                 }
-                LocalChild::File { name, identity } => {
-                    let mut child = request.clone();
-                    child.source = local.join(std::ffi::OsStr::from_bytes(&name));
-                    child.remote_directory = remote.clone();
-                    child.remote_name = name;
-                    let path = child.source.clone();
-                    match upload_file_on(
-                        &channel,
-                        child,
-                        identity,
-                        recovery_directory,
-                        control.clone(),
-                        &progress,
-                        Publication::New { base: transferred },
-                    )
-                    .await
-                    {
+            }
+            let mut files = files.into_iter();
+            while outcome.incomplete.is_none() && files.len() > 0 {
+                if control.checkpoint().await {
+                    outcome.incomplete = Some(FolderUploadIssue::Cancelled);
+                    break;
+                }
+                // The root channel is already open, so growth is best effort.
+                let channels = self.channels(files.len()).await?;
+                let jobs =
+                    channels
+                        .iter()
+                        .zip(files.by_ref())
+                        .map(|(channel, (child, identity))| {
+                            let path = child.source.clone();
+                            let meter = ChildMeter {
+                                total: &total,
+                                progress: &progress,
+                                offset: Default::default(),
+                            };
+                            let upload = channel.upload(
+                                child,
+                                identity,
+                                recovery_directory,
+                                control.clone(),
+                                meter,
+                            );
+                            async move { (path, upload.await) }
+                        });
+                // Drain the entire batch even on failure so every stage has a
+                // known result and all successful siblings are counted.
+                for (path, result) in futures::future::join_all(jobs).await {
+                    let issue = match result {
                         Ok(UploadStatus::Published {
-                            cleanup_warning,
-                            bytes,
+                            cleanup_warning, ..
                         }) => {
-                            transferred = transferred.saturating_add(bytes);
                             outcome.copied_files += 1;
                             if let Some(error) = cleanup_warning {
                                 outcome
                                     .warnings
                                     .push(format!("{}: {error}", path.display()));
                             }
+                            continue;
                         }
-                        Ok(status) => {
-                            outcome.incomplete = Some(FolderUploadIssue::File { path, status });
-                            break;
-                        }
+                        Ok(status) => FolderUploadIssue::File { path, status },
                         Err(error) => {
-                            outcome.incomplete = Some(FolderUploadIssue::Failed(format!(
-                                "{}: {error}",
-                                path.display()
-                            )));
-                            break;
+                            FolderUploadIssue::Failed(format!("{}: {error}", path.display()))
                         }
+                    };
+                    if outcome.incomplete.is_none() {
+                        outcome.incomplete = Some(issue);
+                    } else {
+                        outcome
+                            .warnings
+                            .push(format!("Additional upload issue: {issue:?}"));
                     }
                 }
             }
+            if outcome.incomplete.is_some() {
+                break;
+            }
         }
-        if outcome.incomplete.is_some() {
-            break;
-        }
+        Ok(outcome)
     }
-    Ok(outcome)
 }
 
 /// Summary of a successfully published folder download.

@@ -243,7 +243,7 @@ struct Row {
 }
 
 impl Preferences {
-    fn rows(&self) -> [Row; 10] {
+    fn rows(&self) -> [Row; 11] {
         let s = self.draft;
         use Appearance::*;
         use FontSize::*;
@@ -338,6 +338,14 @@ impl Preferences {
                 labels: &[],
                 index: s.reduce_motion.into(),
                 change: |s, i| s.reduce_motion = i == 1,
+            },
+            Row {
+                section: Some("Transfers"),
+                title: "SFTP upload batch size",
+                hint: "Files uploaded together, including inside folders. Choose 1 for sequential uploads.",
+                labels: &["1", "2", "3", "4", "5", "6", "7", "8"],
+                index: s.sftp_upload_batch_size - 1,
+                change: |s, i| s.sftp_upload_batch_size = i + 1,
             },
         ]
     }

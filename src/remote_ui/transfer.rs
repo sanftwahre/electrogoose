@@ -15,15 +15,16 @@ use std::io;
 
 use crate::operations::transfers::{Outcome, Progress};
 
-struct UploadMeter<'a>(&'a Progress);
+struct UploadMeter<'a>(&'a Progress, usize);
 
 impl sftp::UploadProgress for UploadMeter<'_> {
     fn bytes(&self, transferred: u64) {
-        self.0.send_modify(|state| state.advance(transferred));
+        self.0
+            .send_modify(|state| state.advance_at(self.1, transferred));
     }
 
     fn syncing(&self, active: bool) {
-        self.0.send_modify(|state| state.syncing = active);
+        self.0.send_modify(|state| state.syncing(self.1, active));
     }
 }
 
@@ -281,6 +282,7 @@ pub(super) async fn upload(
     endpoint: String,
     fingerprint: String,
     sources: Vec<UploadSource>,
+    batch_size: usize,
     progress: Progress,
 ) -> Report {
     let mut report = Report::new(sources.len());
@@ -296,42 +298,109 @@ pub(super) async fn upload(
             return report;
         }
     };
-    for (i, source) in sources.into_iter().enumerate() {
+    let mut batch = sftp::UploadBatch::new(&session, batch_size);
+    let mut sources = sources.into_iter();
+    while sources.len() > 0 {
+        let i = report.total - sources.len();
+        if progress.borrow().cancel.load(Ordering::Relaxed) {
+            report.cancelled += report.total - i;
+            report.notice("Remaining items cancelled".into());
+            progress.send_modify(|state| state.finish_remaining(Outcome::Cancelled));
+            break;
+        }
+        // A directory uses the entire pool for its children. Never multiply
+        // the configured concurrency by starting several trees together.
+        let count = sources
+            .as_slice()
+            .iter()
+            .take(batch_size)
+            .take_while(|s| matches!(s.identity, Some(UploadIdentity::File(_))))
+            .count();
+        let request = |source: PathBuf| -> Option<UploadRequest> {
+            Some(UploadRequest {
+                profile: endpoint.clone(),
+                revision: 0,
+                endpoint: endpoint.clone(),
+                fingerprint: fingerprint.clone(),
+                remote_directory: destination.clone(),
+                remote_name: source.file_name()?.as_bytes().to_vec(),
+                source,
+            })
+        };
+        if count > 0 {
+            use futures::{StreamExt, stream::FuturesUnordered};
+            let channels = match batch.channels(count).await {
+                Ok(channels) => channels,
+                Err(error) => {
+                    for source in sources.by_ref().take(count) {
+                        report.failed(&source.path.to_string_lossy(), &error);
+                        progress.send_modify(|state| state.finish_item(Outcome::Failed));
+                    }
+                    continue;
+                }
+            };
+            progress.send_modify(|state| state.start_batch(i + channels.len()));
+            let mut jobs = FuturesUnordered::new();
+            for (offset, (channel, source)) in channels.iter().zip(sources.by_ref()).enumerate() {
+                let index = i + offset;
+                let Some(request) = request(source.path) else {
+                    report.failed("Upload", "Invalid source name");
+                    progress.send_modify(|state| state.finish_at(index, Outcome::Failed));
+                    continue;
+                };
+                let Some(UploadIdentity::File(identity)) = source.identity else {
+                    unreachable!()
+                };
+                let control = progress.borrow().control(index);
+                let name = request.remote_name.clone();
+                let meter = UploadMeter(&progress, index);
+                let recovery = &recovery;
+                jobs.push(async move {
+                    let result = if control.checkpoint().await {
+                        None
+                    } else {
+                        Some(
+                            channel
+                                .upload(request, identity, recovery, control, meter)
+                                .await,
+                        )
+                    };
+                    (index, name, result)
+                });
+            }
+            while let Some((index, name, result)) = jobs.next().await {
+                let outcome = match result {
+                    Some(Ok(status)) => report.upload_status(name, status),
+                    Some(Err(error)) => report.failed(&String::from_utf8_lossy(&name), error),
+                    None => {
+                        report.cancelled += 1;
+                        report.notice(format!("Cancelled {}", String::from_utf8_lossy(&name)));
+                        Outcome::Cancelled
+                    }
+                };
+                progress.send_modify(|state| state.finish_at(index, outcome));
+            }
+            continue;
+        }
+        let source = sources.next().unwrap();
         let control = match report.next(i, &progress).await {
             Next::Start(control) => control,
             Next::Skip => continue,
             Next::Stop => break,
         };
-        let Some(name) = source.path.file_name().map(|n| n.as_bytes().to_vec()) else {
-            report.failed(&source.path.to_string_lossy(), "Invalid source name");
-            progress.send_modify(|state| state.finish_item(Outcome::Failed));
-            continue;
-        };
-        let label = String::from_utf8_lossy(&name);
-        let request = UploadRequest {
-            profile: endpoint.clone(),
-            revision: 0,
-            endpoint: endpoint.clone(),
-            fingerprint: fingerprint.clone(),
-            remote_directory: destination.clone(),
-            remote_name: name.clone(),
-            source: source.path,
-        };
-        let update = UploadMeter(&progress);
-        let outcome = match source.identity {
-            Some(UploadIdentity::File(identity)) => {
-                match sftp::upload_file(&session, request, identity, &recovery, control, update)
+        let outcome = match (source.identity, request(source.path.clone())) {
+            (Some(UploadIdentity::Directory(identity)), Some(request)) => {
+                let name = request.remote_name.clone();
+                let label = String::from_utf8_lossy(&name);
+                match batch
+                    .directory(
+                        request,
+                        identity,
+                        &recovery,
+                        control,
+                        UploadMeter(&progress, i),
+                    )
                     .await
-                {
-                    Ok(status) => report.upload_status(name, status),
-                    Err(error) => report.failed(&label, error),
-                }
-            }
-            Some(UploadIdentity::Directory(identity)) => {
-                match sftp::upload_directory(
-                    &session, request, identity, &recovery, control, update,
-                )
-                .await
                 {
                     Ok(result) => report.folder_status(name, result),
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
@@ -342,7 +411,10 @@ pub(super) async fn upload(
                     Err(error) => report.failed(&label, error),
                 }
             }
-            None => report.failed(&label, "Unsupported or unavailable source"),
+            _ => report.failed(
+                &source.path.to_string_lossy(),
+                "Unsupported or unavailable source",
+            ),
         };
         progress.send_modify(|state| state.finish_item(outcome));
     }
@@ -470,7 +542,7 @@ mod tests {
         let (progress, updates) = tokio::sync::watch::channel(
             crate::operations::transfers::Transfer::upload(&sources, b"/"),
         );
-        let meter = UploadMeter(&progress);
+        let meter = UploadMeter(&progress, 0);
         meter.bytes(100);
         meter.syncing(true);
         assert_eq!(
@@ -479,7 +551,7 @@ mod tests {
         );
         meter.syncing(false);
         progress.send_modify(|state| state.finish_item(Outcome::Completed));
-        meter.bytes(50);
+        UploadMeter(&progress, 1).bytes(50);
         assert_eq!(updates.borrow().status(), ("Uploading", 1, 150, None));
     }
 

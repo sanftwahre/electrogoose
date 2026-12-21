@@ -144,8 +144,8 @@ impl Layout {
         let theme = self.theme;
         let item = &transfer.items[position];
         let active = batch.active;
-        let current = position == transfer.completed;
-        let state = status(item, active, current, transfer.syncing);
+        let current = position == transfer.completed || position < transfer.batch_end;
+        let state = status(item, active, current, item.syncing);
         let color = match item.outcome {
             Some(Outcome::Failed | Outcome::Conflict | Outcome::Unconfirmed) => theme.danger,
             None if !active => theme.danger,
@@ -416,6 +416,31 @@ mod tests {
         assert_eq!(transfer.items[2].outcome, Some(Outcome::Cancelled));
         assert_eq!(transfer.published, 1);
         assert_eq!(transfer.bytes, 2048);
+    }
+
+    #[test]
+    fn out_of_order_completion_keeps_progress_and_controls_on_their_rows() {
+        let mut transfer = download(&[Some(100), Some(20), Some(80)]);
+        transfer.start_batch(2);
+        transfer.control(0).pause();
+        transfer.advance_at(0, 40);
+        transfer.advance_at(1, 20);
+        transfer.syncing(1, true);
+        assert_eq!(
+            transfer.status(),
+            ("Syncing to disk on server", 0, 60, Some(200))
+        );
+        transfer.finish_at(1, Outcome::Completed);
+        assert_eq!(transfer.status(), ("Paused", 0, 60, Some(200)));
+        transfer.control(0).resume();
+        transfer.advance_at(0, 55);
+        assert_eq!(transfer.items[1].done, 20);
+        transfer.finish_at(0, Outcome::Failed);
+        assert_eq!(transfer.completed, 2);
+        transfer.finish_remaining(Outcome::Cancelled);
+        assert_eq!(transfer.items[2].outcome, Some(Outcome::Cancelled));
+        assert_eq!(transfer.published, 1);
+        assert_eq!(transfer.bytes, 75);
     }
 
     #[test]

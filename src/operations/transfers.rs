@@ -1,4 +1,4 @@
-//! Snapshot of the sequential SFTP worker. Watch notifications can coalesce,
+//! Snapshot of the SFTP worker. Watch notifications can coalesce,
 //! so each snapshot retains the outcome and byte count of every finished item.
 use super::*;
 use electro_goose::{
@@ -54,6 +54,7 @@ pub(super) struct Item {
     pub source: String,
     pub size: Option<u64>,
     pub done: u64,
+    pub syncing: bool,
     pub outcome: Option<Outcome>,
 }
 
@@ -73,6 +74,7 @@ impl Item {
             source: path.parent().map(label).unwrap_or_default(),
             size,
             done: 0,
+            syncing: false,
             outcome: None,
         }
     }
@@ -97,7 +99,7 @@ pub(crate) struct Transfer {
     pub(super) bytes: u128,
     pub(super) completed: usize,
     pub(super) published: usize,
-    pub syncing: bool,
+    pub(super) batch_end: usize,
 }
 
 impl Transfer {
@@ -157,8 +159,20 @@ impl Transfer {
             bytes: 0,
             completed: 0,
             published: 0,
-            syncing: false,
+            batch_end: 0,
         }
+    }
+
+    pub fn start_batch(&mut self, end: usize) {
+        self.batch_end = end;
+    }
+
+    pub fn control(&self, index: usize) -> TransferControl {
+        self.items[index].control.clone()
+    }
+
+    pub fn syncing(&mut self, index: usize, active: bool) {
+        self.items[index].syncing = active;
     }
 
     pub fn current_control(&self) -> TransferControl {
@@ -185,7 +199,11 @@ impl Transfer {
 
     /// The worker reports an absolute offset within the current file or folder.
     pub fn advance(&mut self, bytes: u64) {
-        let Some(item) = self.items.get_mut(self.completed) else {
+        self.advance_at(self.completed, bytes);
+    }
+
+    pub fn advance_at(&mut self, index: usize, bytes: u64) {
+        let Some(item) = self.items.get_mut(index) else {
             return;
         };
         self.bytes = self.bytes - u128::from(item.done) + u128::from(bytes);
@@ -199,7 +217,15 @@ impl Transfer {
     }
 
     pub fn finish_item(&mut self, outcome: Outcome) {
-        let Some(item) = self.items.get_mut(self.completed) else {
+        self.finish_at(self.completed, outcome);
+    }
+
+    pub fn finish_at(&mut self, index: usize, outcome: Outcome) {
+        let Some(item) = self
+            .items
+            .get_mut(index)
+            .filter(|item| item.outcome.is_none())
+        else {
             return;
         };
         if outcome == Outcome::Completed {
@@ -211,8 +237,16 @@ impl Transfer {
             self.known += u128::from(item.done);
         }
         item.outcome = Some(outcome);
-        self.completed += 1;
-        self.syncing = false;
+        item.syncing = false;
+        // Incoming names are removed in source order. Never skip a slower
+        // sibling just because a later item was published first.
+        while self
+            .items
+            .get(self.completed)
+            .is_some_and(|item| item.outcome.is_some())
+        {
+            self.completed += 1;
+        }
     }
 
     pub fn finish_remaining(&mut self, outcome: Outcome) {
@@ -222,11 +256,14 @@ impl Transfer {
     }
 
     pub fn status(&self) -> (&'static str, usize, u64, Option<u64>) {
-        let paused = self
-            .items
-            .get(self.completed)
-            .is_some_and(|item| item.control.is_paused());
-        let action = match (self.direction, self.syncing) {
+        let end = self.batch_end.max(self.completed + 1).min(self.items.len());
+        let mut active = self.items[self.completed..end]
+            .iter()
+            .filter(|item| item.outcome.is_none())
+            .peekable();
+        let paused = active.peek().is_some() && active.clone().all(|item| item.control.is_paused());
+        let syncing = active.any(|item| item.syncing);
+        let action = match (self.direction, syncing) {
             _ if paused => "Paused",
             (_, true) => "Syncing to disk on server",
             (Direction::Upload, _) => "Uploading",
